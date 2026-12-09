@@ -22,9 +22,14 @@
     <div class="card split-picker-card mb-12">
       <div class="train-header-row">
         <input type="date" class="input input-sm" id="workout-date">
-        <select class="select input-sm" id="workout-split-select">
-          <option value="">— Спліт —</option>
-        </select>
+        <div class="split-select-wrap">
+          <button type="button" class="split-select-trigger" id="workout-split-trigger">
+            <span class="split-select-value" id="workout-split-label">— Спліт —</span>
+            <svg class="split-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="split-select-menu hidden" id="workout-split-menu"></div>
+        </div>
+        <select class="hidden" id="workout-split-select"></select>
       </div>
     </div>
 
