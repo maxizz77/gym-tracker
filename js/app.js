@@ -42,6 +42,7 @@ const App = {
   },
 
   switchPage(pageName) {
+    this.closeSplitDropdown();
     document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
     document.querySelector(`.nav-item[data-page="${pageName}"]`).classList.add('active');
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -110,6 +111,7 @@ const App = {
     if (splits.length > 0) {
       this.selectedSplitId = splits[0].id;
       document.getElementById('workout-split-select').value = splits[0].id;
+      this.renderSplitDropdown();
       this.renderSplitDays();
 
       // Auto-select today or first day
@@ -129,11 +131,29 @@ const App = {
     });
 
     document.getElementById('workout-split-select').addEventListener('change', (e) => {
-      this.selectedSplitId = e.target.value;
-      this.renderSplitDays();
-      if (this.currentSplit && this.currentSplit.days.length > 0) {
-        this.selectDay(0);
-      }
+      this.selectSplitFromDropdown(e.target.value);
+    });
+
+    // Custom split dropdown
+    const splitTrigger = document.getElementById('workout-split-trigger');
+    if (splitTrigger) {
+      splitTrigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const menu = document.getElementById('workout-split-menu');
+        if (menu && !menu.classList.contains('hidden')) {
+          this.closeSplitDropdown();
+        } else {
+          this.openSplitDropdown();
+        }
+      });
+    }
+
+    // Close dropdown on outside click
+    document.addEventListener('click', (e) => {
+      const menu = document.getElementById('workout-split-menu');
+      if (!menu || menu.classList.contains('hidden')) return;
+      const wrap = menu.closest('.split-select-wrap');
+      if (wrap && !wrap.contains(e.target)) this.closeSplitDropdown();
     });
 
     document.getElementById('btn-edit-splits').addEventListener('click', () => {
@@ -152,8 +172,75 @@ const App = {
   renderSplitSelect() {
     const select = document.getElementById('workout-split-select');
     const splits = DB.getSplits();
+
+    // Keep the native select in sync (used by other code paths)
     select.innerHTML = '<option value="">— Оберіть спліт —</option>' +
       splits.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+
+    this.renderSplitDropdown();
+  },
+
+  renderSplitDropdown() {
+    const menu = document.getElementById('workout-split-menu');
+    const label = document.getElementById('workout-split-label');
+    const trigger = document.getElementById('workout-split-trigger');
+    if (!menu || !label || !trigger) return;
+
+    const splits = DB.getSplits();
+    const currentId = this.selectedSplitId || document.getElementById('workout-split-select').value;
+
+    if (!currentId) {
+      label.textContent = '— Спліт —';
+      label.classList.add('placeholder');
+    } else {
+      const cur = splits.find(s => s.id === currentId);
+      label.textContent = cur ? cur.name : '— Спліт —';
+      label.classList.toggle('placeholder', !cur);
+    }
+
+    menu.innerHTML = splits.length === 0
+      ? `<div class="split-select-option" style="color:var(--text-tertiary);cursor:default">Немає сплітів</div>`
+      : splits.map(s => {
+          const daysCount = s.days ? s.days.length : 0;
+          return `<div class="split-select-option ${s.id === currentId ? 'selected' : ''}" data-id="${s.id}">
+            <span>${s.name}</span>
+            <span class="split-select-option-meta">${daysCount} дн.</span>
+          </div>`;
+        }).join('');
+
+    menu.querySelectorAll('.split-select-option[data-id]').forEach(opt => {
+      opt.addEventListener('click', () => {
+        this.selectSplitFromDropdown(opt.dataset.id);
+        this.closeSplitDropdown();
+      });
+    });
+  },
+
+  selectSplitFromDropdown(splitId) {
+    this.selectedSplitId = splitId;
+    document.getElementById('workout-split-select').value = splitId;
+    this.renderSplitDropdown();
+    this.renderSplitDays();
+    if (this.currentSplit && this.currentSplit.days.length > 0) {
+      this.selectDay(0);
+    }
+  },
+
+  openSplitDropdown() {
+    const menu = document.getElementById('workout-split-menu');
+    const trigger = document.getElementById('workout-split-trigger');
+    if (!menu || !trigger) return;
+    this.renderSplitDropdown();
+    menu.classList.remove('hidden');
+    trigger.classList.add('open');
+  },
+
+  closeSplitDropdown() {
+    const menu = document.getElementById('workout-split-menu');
+    const trigger = document.getElementById('workout-split-trigger');
+    if (!menu || !trigger) return;
+    menu.classList.add('hidden');
+    trigger.classList.remove('open');
   },
 
   renderSplitDays() {
@@ -863,6 +950,7 @@ const App = {
     this.currentDayIndex = null;
     this.selectedSplitId = null;
     document.getElementById('workout-split-select').value = '';
+    this.renderSplitDropdown();
     this.renderSplitDays();
     this.renderTrainExercises();
   },
@@ -972,6 +1060,7 @@ const App = {
     this.selectedSplitId = splitId;
     this.currentSplit = split;
     document.getElementById('workout-split-select').value = splitId;
+    this.renderSplitDropdown();
     this.renderSplitDays();
     if (split.days.length > 0) this.selectDay(0);
     this.switchPage('train');
