@@ -364,7 +364,8 @@ label {
 }
 
 .train-header-row input,
-.train-header-row select {
+.train-header-row select,
+.train-header-row .split-select-wrap {
   flex: 1;
   min-width: 0;
 }
@@ -450,6 +451,132 @@ label {
 
 .split-picker-card {
   background: linear-gradient(135deg, var(--surface), var(--surface-2));
+}
+
+/* === CUSTOM SPLIT SELECT (styled like split-day cards) === */
+.split-select-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.split-select-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.split-select-trigger:active {
+  transform: scale(0.98);
+}
+
+.split-select-trigger.open {
+  border-color: var(--accent);
+  background: var(--surface-3);
+  box-shadow: 0 0 0 3px var(--accent-dim);
+}
+
+.split-select-value {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.split-select-value.placeholder {
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+
+.split-select-chevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition: transform 0.2s ease;
+}
+
+.split-select-trigger.open .split-select-chevron {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.split-select-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 200;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  overflow: hidden;
+  animation: expandIn 0.16s ease;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.split-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 14px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.split-select-option:last-child {
+  border-bottom: none;
+}
+
+.split-select-option:active {
+  background: var(--surface-3);
+}
+
+.split-select-option.selected {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.split-select-option.selected::after {
+  content: '✓';
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.split-select-option-meta {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  margin-left: auto;
+  padding-right: 6px;
+}
+
+.split-select-option.selected .split-select-option-meta {
+  color: var(--accent);
+  opacity: 0.75;
 }
 
 /* === WORKOUT PROGRESS === */
