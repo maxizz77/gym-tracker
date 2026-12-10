@@ -303,10 +303,21 @@ const App = {
 
     if (muscles.length > 0) {
       // Use only manually selected exercises that belong to selected muscle groups
-      exerciseIds = exerciseIds.filter(id => {
+      const filtered = exerciseIds.filter(id => {
         const ex = allExercises.find(e => e.id === id);
         return ex && muscles.includes(ex.muscleGroup);
       });
+
+      // Fallback for older/broken splits: if muscle groups are selected but no valid
+      // exercises were saved for them, show all exercises from those groups so the
+      // workout screen is not empty.
+      if (filtered.length === 0) {
+        exerciseIds = allExercises
+          .filter(ex => muscles.includes(ex.muscleGroup))
+          .map(ex => ex.id);
+      } else {
+        exerciseIds = filtered;
+      }
     }
 
     // Deduplicate
@@ -354,25 +365,24 @@ const App = {
   // Sync exerciseIds for a day based on selected muscle groups.
   // Keeps manually added/removed exercises within selected groups, removes exercises from unselected groups.
   // When addMissing is true, also adds all exercises from selected muscle groups that aren't included yet.
-  syncExercisesForDay(day, addMissing = true) {
+  syncExercisesForDay(day, addMissing = false) {
     const muscles = day.muscles && day.muscles.length > 0
       ? day.muscles
       : this.parseMusclesFromLabel(day.label || '');
     const allExercises = DB.getExercises();
 
     if (muscles.length === 0) {
-      // No muscle groups selected: keep only exercises that don't belong to any known muscle group
-      day.exerciseIds = (day.exerciseIds || []).filter(id => {
-        const ex = allExercises.find(e => e.id === id);
-        return ex && !MUSCLE_GROUPS.includes(ex.muscleGroup);
-      });
+      // No muscle groups selected: keep existing exercise list as-is.
+      // (Previously this stripped all known-muscle exercises, which broke manual adding.)
+      day.exerciseIds = [...new Set((day.exerciseIds || []).filter(Boolean))];
       return;
     }
 
     // Remove exercises from unselected muscle groups
     let exerciseIds = (day.exerciseIds || []).filter(id => {
       const ex = allExercises.find(e => e.id === id);
-      return ex && muscles.includes(ex.muscleGroup);
+      // Keep unknown/custom exercises; only drop ones that belong to an unselected known group.
+      return !ex || muscles.includes(ex.muscleGroup);
     });
 
     if (addMissing) {
@@ -386,9 +396,8 @@ const App = {
       });
     }
 
-    day.exerciseIds = exerciseIds;
+    day.exerciseIds = [...new Set(exerciseIds)];
   },
-
   updateActiveDayUI() {
     document.querySelectorAll('.split-day').forEach((el, idx) => {
       el.classList.toggle('active', idx === this.currentDayIndex);
@@ -1322,8 +1331,15 @@ const App = {
         return ex && ex.muscleGroup !== muscle;
       });
     } else {
-      // Muscle group selected: just add the group, do not auto-add exercises
+      // Muscle group selected: add the group and include its exercises (without duplicates).
       day.muscles.push(muscle);
+      const allExercises = DB.getExercises();
+      day.exerciseIds = day.exerciseIds || [];
+      allExercises.forEach(ex => {
+        if (ex.muscleGroup === muscle && !day.exerciseIds.includes(ex.id)) {
+          day.exerciseIds.push(ex.id);
+        }
+      });
     }
     // Update label for compatibility with existing sync logic
     day.label = day.muscles.join(' + ');
