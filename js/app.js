@@ -309,22 +309,6 @@ const App = {
       });
     }
 
-    // If the day has no exercises saved (legacy/empty split), auto-fill
-    // from the selected muscle groups so the workout is never empty.
-    if (exerciseIds.length === 0 && muscles.length > 0) {
-      muscles.forEach(muscle => {
-        allExercises.forEach(ex => {
-          if (ex.muscleGroup === muscle && !exerciseIds.includes(ex.id)) {
-            exerciseIds.push(ex.id);
-          }
-        });
-      });
-      day.exerciseIds = [...exerciseIds];
-      // Persist the auto-filled exercises back to the split
-      const splits = DB.getSplits().map(s => s.id === this.currentSplit.id ? this.currentSplit : s);
-      DB.saveSplits(splits);
-    }
-
     // Deduplicate
     exerciseIds = [...new Set(exerciseIds)];
 
@@ -611,8 +595,10 @@ const App = {
           <option value="3" ${set.rir === '3' ? 'selected' : ''}>3</option>
           <option value="4" ${set.rir === '4' ? 'selected' : ''}>4</option>
         </select>
-        <button class="set-check-btn ${isDone ? 'checked' : ''}" onclick="App.toggleSetDone(${exIndex}, ${setIdx})" title="Виконано">✓</button>
-        <button class="set-delete-btn" onclick="App.deleteSet(${exIndex}, ${setIdx})" title="Видалити підхід">✕</button>
+        <div class="set-actions-compact">
+          <button class="set-check-btn ${isDone ? 'checked' : ''}" onclick="App.toggleSetDone(${exIndex}, ${setIdx})" title="Виконано">✓</button>
+          <button class="set-delete-btn" onclick="App.deleteSet(${exIndex}, ${setIdx})" title="Видалити підхід">✕</button>
+        </div>
       </div>
     `;
     return wrapper;
