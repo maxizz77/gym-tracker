@@ -673,9 +673,13 @@ label {
   font-weight: 700;
   font-size: 0.92rem;
   margin-bottom: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Allow long exercise names to wrap instead of being truncated */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.3;
+  min-width: 0;
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -735,6 +739,16 @@ label {
   border-left: 3px solid var(--accent-2);
   border-radius: var(--radius-sm);
   animation: expandIn 0.18s ease;
+}
+
+.technique-hint-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.technique-hint-row .ex-anim {
+  flex-shrink: 0;
 }
 
 .technique-hint-text {
@@ -947,6 +961,29 @@ label {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
+}
+
+.set-delete-btn {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 0.65rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.set-delete-btn:active {
+  background: rgba(255, 69, 58, 0.12);
+  color: #ff453a;
 }
 
 .set-actions-compact {
@@ -1346,6 +1383,470 @@ label {
   background: var(--danger-dim);
 }
 
+/* === EXERCISE ANIMATIONS === */
+/* Animated SVG silhouettes showing joint movement patterns.
+   The body is drawn with grouped <g> elements; each pattern animates
+   different groups via CSS @keyframes driven by data-pattern. */
+
+.ex-anim {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+}
+
+.ex-anim-svg {
+  width: 90px;
+  height: 120px;
+  overflow: visible;
+}
+
+.ex-anim-label {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Body parts */
+.ex-body-part {
+  fill: var(--surface-3);
+  stroke: var(--border-strong);
+  stroke-width: 0.8;
+}
+
+/* Limbs */
+.ex-limb {
+  stroke: var(--surface-3);
+  stroke-width: 7;
+  stroke-linecap: round;
+  fill: none;
+}
+
+/* Animated joint groups — transform-box: view-box keeps coordinates
+   consistent with the SVG viewBox so transform-origin uses user units. */
+.ex-arm-left, .ex-arm-right,
+.ex-forearm-left, .ex-forearm-right,
+.ex-leg-left, .ex-leg-right,
+.ex-shin-left, .ex-shin-right,
+.ex-foot-left, .ex-foot-right {
+  transform-box: view-box;
+}
+
+.ex-upper-arm { stroke-width: 6; }
+.ex-forearm { stroke-width: 5; }
+.ex-thigh { stroke-width: 8; }
+.ex-shin { stroke-width: 6; }
+.ex-foot { stroke-width: 5; }
+
+/* Joints */
+.ex-joint {
+  fill: var(--text-tertiary);
+  opacity: 0.6;
+}
+
+/* Target muscle highlight — green glow */
+.ex-muscle-glow {
+  fill: var(--accent);
+  opacity: 0;
+  animation: musclePulse 2s ease-in-out infinite;
+}
+
+.ex-muscle-glow.muscle-chest {
+  cx: 60; cy: 42; rx: 16; ry: 10;
+}
+.ex-muscle-glow.muscle-biceps {
+  cx: 34; cy: 68; rx: 5; ry: 8;
+}
+.ex-muscle-glow.muscle-biceps + .ex-muscle-glow,
+.ex-muscle-glow.muscle-biceps {
+  /* Both arms highlighted via duplicate */
+}
+.ex-muscle-glow.muscle-back {
+  cx: 60; cy: 42; rx: 14; ry: 12;
+}
+.ex-muscle-glow.muscle-triceps {
+  cx: 86; cy: 68; rx: 5; ry: 8;
+}
+.ex-muscle-glow.muscle-legs {
+  cx: 60; cy: 95; rx: 16; ry: 14;
+}
+.ex-muscle-glow.muscle-shoulders {
+  cx: 60; cy: 35; rx: 20; ry: 6;
+}
+
+@keyframes musclePulse {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 0.5; }
+}
+
+/* === MOVEMENT PATTERNS === */
+/* Each pattern rotates specific joint groups via transform-origin. */
+
+/* --- PRESS: both arms press upward (chest/shoulders/triceps) --- */
+.ex-anim[data-pattern="press"] .ex-arm-left {
+  transform-origin: 46px 36px;
+  animation: pressArmLeft 2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="press"] .ex-arm-right {
+  transform-origin: 74px 36px;
+  animation: pressArmRight 2s ease-in-out infinite;
+}
+
+@keyframes pressArmLeft {
+  0%, 100% { transform: rotate(15deg); }
+  50% { transform: rotate(-20deg); }
+}
+@keyframes pressArmRight {
+  0%, 100% { transform: rotate(-15deg); }
+  50% { transform: rotate(20deg); }
+}
+
+/* --- TRICEP: forearms extend from bent to straight --- */
+.ex-anim[data-pattern="tricep"] .ex-forearm-left {
+  transform-origin: 38px 58px;
+  animation: tricepLeft 2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="tricep"] .ex-forearm-right {
+  transform-origin: 82px 58px;
+  animation: tricepRight 2s ease-in-out infinite;
+}
+
+@keyframes tricepLeft {
+  0%, 100% { transform: rotate(40deg); }
+  50% { transform: rotate(0deg); }
+}
+@keyframes tricepRight {
+  0%, 100% { transform: rotate(-40deg); }
+  50% { transform: rotate(0deg); }
+}
+
+/* --- CURL: forearms curl up (biceps) --- */
+.ex-anim[data-pattern="curl"] .ex-forearm-left {
+  transform-origin: 38px 58px;
+  animation: curlLeft 2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="curl"] .ex-forearm-right {
+  transform-origin: 82px 58px;
+  animation: curlRight 2s ease-in-out infinite;
+}
+
+@keyframes curlLeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-55deg); }
+}
+@keyframes curlRight {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(55deg); }
+}
+
+/* --- PULL: arms pull downward (back) --- */
+.ex-anim[data-pattern="pull"] .ex-arm-left {
+  transform-origin: 46px 36px;
+  animation: pullArmLeft 2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="pull"] .ex-arm-right {
+  transform-origin: 74px 36px;
+  animation: pullArmRight 2s ease-in-out infinite;
+}
+
+@keyframes pullArmLeft {
+  0%, 100% { transform: rotate(-30deg); }
+  50% { transform: rotate(10deg); }
+}
+@keyframes pullArmRight {
+  0%, 100% { transform: rotate(30deg); }
+  50% { transform: rotate(-10deg); }
+}
+
+/* --- FLY: arms sweep inward (chest) --- */
+.ex-anim[data-pattern="fly"] .ex-arm-left {
+  transform-origin: 46px 36px;
+  animation: flyArmLeft 2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="fly"] .ex-arm-right {
+  transform-origin: 74px 36px;
+  animation: flyArmRight 2s ease-in-out infinite;
+}
+
+@keyframes flyArmLeft {
+  0%, 100% { transform: rotate(-35deg); }
+  50% { transform: rotate(20deg); }
+}
+@keyframes flyArmRight {
+  0%, 100% { transform: rotate(35deg); }
+  50% { transform: rotate(-20deg); }
+}
+
+/* --- SQUAT: whole body lowers, knees bend --- */
+.ex-anim[data-pattern="squat"] .ex-leg-left {
+  transform-origin: 52px 76px;
+  animation: squatThighLeft 2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="squat"] .ex-leg-right {
+  transform-origin: 68px 76px;
+  animation: squatThighRight 2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="squat"] .ex-shin-left {
+  transform-origin: 50px 110px;
+  animation: squatShinLeft 2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="squat"] .ex-shin-right {
+  transform-origin: 70px 110px;
+  animation: squatShinRight 2s ease-in-out infinite;
+}
+
+@keyframes squatThighLeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(25deg); }
+}
+@keyframes squatThighRight {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-25deg); }
+}
+@keyframes squatShinLeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-25deg); }
+}
+@keyframes squatShinRight {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(25deg); }
+}
+
+/* --- RDL: slight hip hinge, body leans forward --- */
+.ex-anim[data-pattern="rdl"] .ex-leg-left {
+  transform-origin: 52px 76px;
+  animation: rdlLegLeft 2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="rdl"] .ex-leg-right {
+  transform-origin: 68px 76px;
+  animation: rdlLegRight 2s ease-in-out infinite;
+}
+
+@keyframes rdlLegLeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(12deg); }
+}
+@keyframes rdlLegRight {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-12deg); }
+}
+
+/* --- LEG CURL: shins curl back --- */
+.ex-anim[data-pattern="legcurl"] .ex-shin-left {
+  transform-origin: 50px 110px;
+  animation: legcurlShinLeft 2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="legcurl"] .ex-shin-right {
+  transform-origin: 70px 110px;
+  animation: legcurlShinRight 2s ease-in-out infinite;
+}
+
+@keyframes legcurlShinLeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-50deg); }
+}
+@keyframes legcurlShinRight {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(50deg); }
+}
+
+/* --- LEG EXT: shins extend forward --- */
+.ex-anim[data-pattern="legext"] .ex-shin-left {
+  transform-origin: 50px 110px;
+  animation: legextShinLeft 2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="legext"] .ex-shin-right {
+  transform-origin: 70px 110px;
+  animation: legextShinRight 2s ease-in-out infinite;
+}
+
+@keyframes legextShinLeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(40deg); }
+}
+@keyframes legextShinRight {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-40deg); }
+}
+
+/* --- CALF: feet rotate up --- */
+.ex-anim[data-pattern="calf"] .ex-foot-left {
+  transform-origin: 49px 140px;
+  animation: calfFootLeft 1.5s ease-in-out infinite;
+}
+.ex-anim[data-pattern="calf"] .ex-foot-right {
+  transform-origin: 71px 140px;
+  animation: calfFootRight 1.5s ease-in-out infinite;
+}
+
+@keyframes calfFootLeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-20deg); }
+}
+@keyframes calfFootRight {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(20deg); }
+}
+
+/* --- LATERAL RAISE: arms raise sideways (shoulders) --- */
+.ex-anim[data-pattern="lateralraise"] .ex-arm-left {
+  transform-origin: 46px 36px;
+  animation: lateralLeft 2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="lateralraise"] .ex-arm-right {
+  transform-origin: 74px 36px;
+  animation: lateralRight 2s ease-in-out infinite;
+}
+
+@keyframes lateralLeft {
+  0%, 100% { transform: rotate(10deg); }
+  50% { transform: rotate(-75deg); }
+}
+@keyframes lateralRight {
+  0%, 100% { transform: rotate(-10deg); }
+  50% { transform: rotate(75deg); }
+}
+
+/* --- FACE PULL: arms pull to face level --- */
+.ex-anim[data-pattern="facemull"] .ex-arm-left {
+  transform-origin: 46px 36px;
+  animation: facepullLeft 2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="facemull"] .ex-arm-right {
+  transform-origin: 74px 36px;
+  animation: facepullRight 2s ease-in-out infinite;
+}
+
+@keyframes facepullLeft {
+  0%, 100% { transform: rotate(25deg); }
+  50% { transform: rotate(-10deg); }
+}
+@keyframes facepullRight {
+  0%, 100% { transform: rotate(-25deg); }
+  50% { transform: rotate(10deg); }
+}
+
+/* === EMPTY STATES === */
+
+/* === DUMBBELL PRESS DETAILED ANIMATION === */
+/* Bench styles */
+.db-bench {
+  fill: none;
+  stroke: var(--surface-4);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.db-bench-pad {
+  fill: var(--surface-3);
+  opacity: 0.7;
+}
+.db-bench-leg {
+  stroke: var(--surface-4);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+/* Dumbbell styles */
+.db-dumbbell {
+  fill: var(--text-secondary);
+}
+.db-dumbbell-plate {
+  fill: var(--text-tertiary);
+}
+
+/* Detailed animation container */
+.ex-anim-detailed .ex-anim-svg {
+  width: 110px;
+  height: 140px;
+}
+
+/* Arms need transform-box for SVG rotation */
+.ex-anim[data-pattern^="db_press"] .db-arm-left,
+.ex-anim[data-pattern^="db_press"] .db-arm-right,
+.ex-anim[data-pattern^="db_press"] .db-forearm-left,
+.ex-anim[data-pattern^="db_press"] .db-forearm-right {
+  transform-box: view-box;
+}
+
+/* --- INCLINE DB PRESS --- */
+/* Right arm: shoulder at (72,78) — upper arm rotates around shoulder */
+.ex-anim[data-pattern="db_press_incline"] .db-arm-right {
+  transform-origin: 72px 78px;
+  animation: dbPressArmRA 2.2s ease-in-out infinite;
+}
+/* Right forearm: elbow at (72,60) */
+.ex-anim[data-pattern="db_press_incline"] .db-forearm-right {
+  transform-origin: 72px 60px;
+  animation: dbPressForearmRA 2.2s ease-in-out infinite;
+}
+/* Left arm: shoulder at (60,90) */
+.ex-anim[data-pattern="db_press_incline"] .db-arm-left {
+  transform-origin: 60px 90px;
+  animation: dbPressArmLA 2.2s ease-in-out infinite;
+}
+/* Left forearm: elbow at (60,72) */
+.ex-anim[data-pattern="db_press_incline"] .db-forearm-left {
+  transform-origin: 60px 72px;
+  animation: dbPressForearmLA 2.2s ease-in-out infinite;
+}
+
+@keyframes dbPressArmRA {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(18deg); }
+}
+@keyframes dbPressForearmRA {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-22deg); }
+}
+@keyframes dbPressArmLA {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-18deg); }
+}
+@keyframes dbPressForearmLA {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(22deg); }
+}
+
+/* --- FLAT DB PRESS --- */
+.ex-anim[data-pattern="db_press_flat"] .db-arm-right {
+  transform-origin: 90px 112px;
+  animation: dbPressArmRF 2.2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="db_press_flat"] .db-forearm-right {
+  transform-origin: 90px 94px;
+  animation: dbPressForearmRF 2.2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="db_press_flat"] .db-arm-left {
+  transform-origin: 74px 118px;
+  animation: dbPressArmLF 2.2s ease-in-out infinite;
+}
+.ex-anim[data-pattern="db_press_flat"] .db-forearm-left {
+  transform-origin: 74px 100px;
+  animation: dbPressForearmLF 2.2s ease-in-out infinite;
+}
+
+@keyframes dbPressArmRF {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(22deg); }
+}
+@keyframes dbPressForearmRF {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-28deg); }
+}
+@keyframes dbPressArmLF {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-22deg); }
+}
+@keyframes dbPressForearmLF {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(28deg); }
+}
+
+/* === EMPTY STATES === */
+
 /* === EMPTY STATES === */
 .empty-state {
   text-align: center;
@@ -1549,10 +2050,33 @@ label {
   display: none;
   border-top: 1px solid var(--border);
   animation: expandIn 0.2s ease;
+  flex-direction: row;
+  gap: 12px;
+  align-items: flex-start;
 }
 
 .ex-card.expanded .ex-card-body {
-  display: block;
+  display: flex;
+}
+
+.ex-card-anim {
+  flex-shrink: 0;
+  width: 90px;
+}
+
+.ex-card-content {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 400px) {
+  .ex-card-body {
+    flex-direction: column;
+    align-items: center;
+  }
+  .ex-card-content {
+    width: 100%;
+  }
 }
 
 @keyframes expandIn {
@@ -1787,8 +2311,13 @@ label {
 .archive-item-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
+}
+
+.archive-item-header .ex-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .archive-item-date {
@@ -2166,8 +2695,9 @@ label {
 
 .picker-ex-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 10px;
   padding: 12px 14px;
   cursor: pointer;
   user-select: none;
@@ -2184,12 +2714,29 @@ label {
   font-weight: 700;
   font-size: 0.9rem;
   margin-bottom: 3px;
+  /* Allow long exercise names to wrap to 2 lines instead of being cut off */
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  hyphens: auto;
+  line-height: 1.3;
 }
 
 .picker-ex-meta {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
   font-size: 0.72rem;
   color: var(--text-tertiary);
+}
+
+.picker-ex-meta-text {
+  flex-shrink: 0;
+}
+
+.picker-ex-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .picker-ex-meta .ex-badge {
