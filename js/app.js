@@ -1134,12 +1134,27 @@ const App = {
 
     // Track muscle selections per day in editingSplit.days[idx].muscles (array)
     this.editingSplit.days.forEach(d => {
-      d.muscles = d.muscles || this.parseMusclesFromLabel(d.label || '');
+      d.muscles = (Array.isArray(d.muscles) && d.muscles.length > 0)
+        ? d.muscles
+        : this.parseMusclesFromLabel(d.label || '');
+
+      // If still empty, infer from existing exercise IDs (helps legacy/broken data).
+      if ((!d.muscles || d.muscles.length === 0) && Array.isArray(d.exerciseIds) && d.exerciseIds.length > 0) {
+        const all = DB.getExercises();
+        const inferred = [];
+        d.exerciseIds.forEach(id => {
+          const ex = all.find(e => e.id === id);
+          if (ex && ex.muscleGroup && !inferred.includes(ex.muscleGroup)) inferred.push(ex.muscleGroup);
+        });
+        if (inferred.length > 0) {
+          d.muscles = inferred;
+          d.label = d.label || inferred.join(' + ');
+        }
+      }
+
       // Clean up exercises from unselected muscle groups, but preserve user's manual selections.
-      // If the day has muscle groups selected but no valid exercises saved (broken/legacy state),
-      // auto-populate exercises for those groups so the editor and workout screen are usable.
       this.syncExercisesForDay(d, false);
-      // If muscle groups are selected but nothing valid remains (common broken state after earlier bug),
+      // If muscle groups are selected but nothing valid remains (common broken/legacy state),
       // repopulate with exercises from the selected groups.
       if (d.muscles.length > 0 && (d.exerciseIds || []).length === 0) {
         this.syncExercisesForDay(d, true);
