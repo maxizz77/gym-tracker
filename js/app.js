@@ -451,9 +451,14 @@ const App = {
     const techniqueHtml = (guideEx && guideEx.technique)
       ? `<button class="technique-hint-btn" onclick="event.stopPropagation(); App.toggleTechniqueHint('${ex.id}')">Техніка</button>
          <div class="technique-hint hidden" id="tech-${ex.id}">
-           <div class="technique-hint-text">${guideEx.technique}</div>
-           ${guideEx.synergists && guideEx.synergists.length ? `<div class="technique-hint-sub">Синергісти: ${guideEx.synergists.join(', ')}</div>` : ''}
-           ${guideEx.alternatives && guideEx.alternatives.length ? `<div class="technique-hint-sub">Альтернативи: ${guideEx.alternatives.join(', ')}</div>` : ''}
+           <div class="technique-hint-row">
+             ${ExerciseAnimation.render(guideEx)}
+             <div>
+               <div class="technique-hint-text">${guideEx.technique}</div>
+               ${guideEx.synergists && guideEx.synergists.length ? `<div class="technique-hint-sub">Синергісти: ${guideEx.synergists.join(', ')}</div>` : ''}
+               ${guideEx.alternatives && guideEx.alternatives.length ? `<div class="technique-hint-sub">Альтернативи: ${guideEx.alternatives.join(', ')}</div>` : ''}
+             </div>
+           </div>
          </div>`
       : '';
 
@@ -590,6 +595,7 @@ const App = {
           <option value="4" ${set.rir === '4' ? 'selected' : ''}>4</option>
         </select>
         <button class="set-check-btn ${isDone ? 'checked' : ''}" onclick="App.toggleSetDone(${exIndex}, ${setIdx})" title="Виконано">✓</button>
+        <button class="set-delete-btn" onclick="App.deleteSet(${exIndex}, ${setIdx})" title="Видалити підхід">✕</button>
       </div>
     `;
     return wrapper;
@@ -752,7 +758,7 @@ const App = {
           <div class="picker-ex-header" onclick="this.parentElement.classList.toggle('expanded')">
             <div class="picker-ex-info">
               <span class="picker-ex-name">${ex.name}</span>
-              <span class="picker-ex-meta">${ex.equipment} · ${ex.difficulty} · <span class="ex-badge muscle" style="display:inline;">${ex.muscleGroup}</span></span>
+              <span class="picker-ex-meta"><span class="picker-ex-meta-text">${ex.equipment} · ${ex.difficulty}</span><span class="ex-badge muscle picker-ex-badge">${ex.muscleGroup}</span></span>
             </div>
             <span class="picker-ex-toggle">▼</span>
           </div>
@@ -805,7 +811,7 @@ const App = {
           <div class="picker-ex-header" onclick="this.parentElement.classList.toggle('expanded')">
             <div class="picker-ex-info">
               <span class="picker-ex-name">${ex.name}</span>
-              <span class="picker-ex-meta">${ex.equipment} · ${ex.difficulty} · <span class="ex-badge muscle" style="display:inline;">${ex.muscleGroup}</span></span>
+              <span class="picker-ex-meta"><span class="picker-ex-meta-text">${ex.equipment} · ${ex.difficulty}</span><span class="ex-badge muscle picker-ex-badge">${ex.muscleGroup}</span></span>
             </div>
             <span class="picker-ex-toggle">▼</span>
           </div>
@@ -845,7 +851,7 @@ const App = {
           <div class="picker-ex-header" onclick="this.parentElement.classList.toggle('expanded')">
             <div class="picker-ex-info">
               <span class="picker-ex-name">${ex.name}</span>
-              <span class="picker-ex-meta">${ex.equipment} · ${ex.difficulty} · <span class="ex-badge muscle" style="display:inline;">${ex.muscleGroup}</span></span>
+              <span class="picker-ex-meta"><span class="picker-ex-meta-text">${ex.equipment} · ${ex.difficulty}</span><span class="ex-badge muscle picker-ex-badge">${ex.muscleGroup}</span></span>
             </div>
             <span class="picker-ex-toggle">▼</span>
           </div>
@@ -1803,11 +1809,14 @@ const App = {
           </div>
         </div>
         <div class="ex-card-body">
-          ${ex.synergists && ex.synergists.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Синергісти</div><div class="ex-card-section-text">${ex.synergists.join(', ')}</div></div>` : ''}
-          <div class="ex-card-section"><div class="ex-card-section-title">Техніка</div><div class="ex-card-section-text">${ex.technique || '—'}</div></div>
-          ${ex.alternatives && ex.alternatives.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Альтернативи</div><div class="ex-card-section-text">${ex.alternatives.join(', ')}</div></div>` : ''}
-          ${ex.videoUrl ? `<div class="ex-card-section"><div class="ex-card-section-title">Відео</div><a href="${ex.videoUrl}" target="_blank" style="color:var(--accent-2); font-size:0.85rem;">▶ Дивитись</a></div>` : ''}
-          ${ex.isCustom ? `<div style="margin-top:14px;"><button class="btn btn-sm btn-danger-subtle" onclick="event.stopPropagation(); App.deleteCustomExercise('${ex.id}')">Видалити вправу</button></div>` : ''}
+          <div class="ex-card-anim">${ExerciseAnimation.render(ex)}</div>
+          <div class="ex-card-content">
+            ${ex.synergists && ex.synergists.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Синергісти</div><div class="ex-card-section-text">${ex.synergists.join(', ')}</div></div>` : ''}
+            <div class="ex-card-section"><div class="ex-card-section-title">Техніка</div><div class="ex-card-section-text">${ex.technique || '—'}</div></div>
+            ${ex.alternatives && ex.alternatives.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Альтернативи</div><div class="ex-card-section-text">${ex.alternatives.join(', ')}</div></div>` : ''}
+            ${ex.videoUrl ? `<div class="ex-card-section"><div class="ex-card-section-title">Відео</div><a href="${ex.videoUrl}" target="_blank" style="color:var(--accent-2); font-size:0.85rem;">▶ Дивитись</a></div>` : ''}
+            ${ex.isCustom ? `<div style="margin-top:14px;"><button class="btn btn-sm btn-danger-subtle" onclick="event.stopPropagation(); App.deleteCustomExercise('${ex.id}')">Видалити вправу</button></div>` : ''}
+          </div>
         </div>
       </div>
     `).join('');
