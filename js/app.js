@@ -315,6 +315,22 @@ const App = {
         exerciseIds = allExercises
           .filter(ex => muscles.includes(ex.muscleGroup))
           .map(ex => ex.id);
+
+        // Self-heal persisted split data so the fix sticks for next time.
+        if (exerciseIds.length > 0) {
+          day.exerciseIds = [...exerciseIds];
+          if (!day.muscles || day.muscles.length === 0) day.muscles = [...muscles];
+          if (!day.label) day.label = muscles.join(' + ');
+          const splits = DB.getSplits();
+          const si = splits.findIndex(s => s.id === this.currentSplit.id);
+          if (si >= 0 && splits[si].days && splits[si].days[idx]) {
+            splits[si].days[idx].exerciseIds = [...exerciseIds];
+            splits[si].days[idx].muscles = [...(day.muscles || muscles)];
+            splits[si].days[idx].label = splits[si].days[idx].label || muscles.join(' + ');
+            DB.saveSplits(splits);
+            this.currentSplit = splits[si];
+          }
+        }
       } else {
         exerciseIds = filtered;
       }
@@ -1122,7 +1138,6 @@ const App = {
       // Clean up exercises from unselected muscle groups, but preserve user's manual selections.
       // If the day has muscle groups selected but no valid exercises saved (broken/legacy state),
       // auto-populate exercises for those groups so the editor and workout screen are usable.
-      const before = (d.exerciseIds || []).length;
       this.syncExercisesForDay(d, false);
       // If muscle groups are selected but nothing valid remains (common broken state after earlier bug),
       // repopulate with exercises from the selected groups.
