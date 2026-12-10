@@ -21,6 +21,7 @@ const App = {
   init() {
     initDefaultExercises();
     DB.migrateSplitFormat();
+    this.repairSplitData();
     this.loadSettings();
     this.bindNav();
     this.bindTrainTab();
@@ -34,6 +35,69 @@ const App = {
     this.initTrainTab();
   },
 
+  // One-time/self-healing repair for broken split data from older buggy versions.
+  repairSplitData() {
+    try {
+      const splits = DB.getSplits();
+      if (!Array.isArray(splits) || splits.length === 0) return;
+      const allExercises = DB.getExercises();
+      let changed = false;
+
+      splits.forEach(split => {
+        if (!split || !Array.isArray(split.days)) return;
+        split.days.forEach(day => {
+          if (!day) return;
+          if (!Array.isArray(day.exerciseIds)) { day.exerciseIds = []; changed = true; }
+          if (!Array.isArray(day.muscles)) {
+            day.muscles = this.parseMusclesFromLabel(day.label || '');
+            changed = true;
+          }
+
+          // Infer muscles from existing IDs when labels/groups are missing.
+          if (day.muscles.length === 0 && day.exerciseIds.length > 0) {
+            const inferred = [];
+            day.exerciseIds.forEach(id => {
+              const ex = allExercises.find(e => e.id === id);
+              if (ex && ex.muscleGroup && !inferred.includes(ex.muscleGroup)) inferred.push(ex.muscleGroup);
+            });
+            if (inferred.length > 0) {
+              day.muscles = inferred;
+              day.label = day.label || inferred.join(' + ');
+              changed = true;
+            }
+          }
+
+          const muscles = day.muscles.length > 0 ? day.muscles : this.parseMusclesFromLabel(day.label || '');
+          if (muscles.length > 0) {
+            const valid = day.exerciseIds.filter(id => {
+              const ex = allExercises.find(e => e.id === id);
+              return ex && muscles.includes(ex.muscleGroup);
+            });
+            if (valid.length === 0) {
+              const rebuilt = allExercises.filter(ex => muscles.includes(ex.muscleGroup)).map(ex => ex.id);
+              if (rebuilt.length > 0) {
+                day.exerciseIds = rebuilt;
+                day.muscles = muscles;
+                day.label = day.label || muscles.join(' + ');
+                changed = true;
+              }
+            } else if (valid.length !== day.exerciseIds.length) {
+              day.exerciseIds = [...new Set(valid)];
+              changed = true;
+            }
+          } else {
+            // No muscle groups: just dedupe/filter to existing IDs.
+            const cleaned = [...new Set(day.exerciseIds.filter(Boolean))];
+            if (cleaned.length !== day.exerciseIds.length) { day.exerciseIds = cleaned; changed = true; }
+          }
+        });
+      });
+
+      if (changed) DB.saveSplits(splits);
+    } catch (e) {
+      console.error('repairSplitData error', e);
+    }
+  },
   // === NAVIGATION ===
   bindNav() {
     document.querySelectorAll('.nav-item').forEach(item => {
@@ -294,9 +358,19 @@ const App = {
     const allExercises = DB.getExercises();
 
     // Determine selected muscle groups for this day
-    const muscles = day.muscles && day.muscles.length > 0
+    let muscles = (Array.isArray(day.muscles) && day.muscles.length > 0)
       ? day.muscles
       : this.parseMusclesFromLabel(day.label || '');
+
+    // Legacy/broken fallback: infer muscles from existing exercise IDs.
+    if (muscles.length === 0 && Array.isArray(day.exerciseIds) && day.exerciseIds.length > 0) {
+      const inferred = [];
+      day.exerciseIds.forEach(id => {
+        const ex = allExercises.find(e => e.id === id);
+        if (ex && ex.muscleGroup && !inferred.includes(ex.muscleGroup)) inferred.push(ex.muscleGroup);
+      });
+      muscles = inferred;
+    }
 
     // Determine which exercise IDs to load
     let exerciseIds = day.exerciseIds || [];
@@ -394,15 +468,16 @@ const App = {
       return;
     }
 
-    // Remove exercises from unselected muscle groups
+    // Remove exercises from unselected muscle groups / stale IDs.
     let exerciseIds = (day.exerciseIds || []).filter(id => {
       const ex = allExercises.find(e => e.id === id);
-      // Keep unknown/custom exercises; only drop ones that belong to an unselected known group.
-      return !ex || muscles.includes(ex.muscleGroup);
+      return ex && muscles.includes(ex.muscleGroup);
     });
 
-    if (addMissing) {
-      // Add all exercises from selected muscle groups that aren't already included
+    // Safety net: if groups are selected but nothing valid remains, repopulate.
+    // This repairs broken/legacy split data (e.g. after earlier buggy versions).
+    const shouldAutofill = addMissing || exerciseIds.length === 0;
+    if (shouldAutofill) {
       muscles.forEach(muscle => {
         allExercises.forEach(ex => {
           if (ex.muscleGroup === muscle && !exerciseIds.includes(ex.id)) {
