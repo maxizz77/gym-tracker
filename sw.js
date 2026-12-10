@@ -1,10 +1,11 @@
-const CACHE_NAME = 'gym-tracker-v6';
+const CACHE_NAME = 'gym-tracker-v10';
 const ASSETS = [
   './',
   './index.html',
   './css/styles.css',
   './js/db.js',
   './js/exercises.js',
+  './js/exercise-animations.js',
   './js/timer.js',
   './js/app.js',
   './manifest.json',
