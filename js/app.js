@@ -309,6 +309,22 @@ const App = {
       });
     }
 
+    // If the day has no exercises saved (legacy/empty split), auto-fill
+    // from the selected muscle groups so the workout is never empty.
+    if (exerciseIds.length === 0 && muscles.length > 0) {
+      muscles.forEach(muscle => {
+        allExercises.forEach(ex => {
+          if (ex.muscleGroup === muscle && !exerciseIds.includes(ex.id)) {
+            exerciseIds.push(ex.id);
+          }
+        });
+      });
+      day.exerciseIds = [...exerciseIds];
+      // Persist the auto-filled exercises back to the split
+      const splits = DB.getSplits().map(s => s.id === this.currentSplit.id ? this.currentSplit : s);
+      DB.saveSplits(splits);
+    }
+
     // Deduplicate
     exerciseIds = [...new Set(exerciseIds)];
 
