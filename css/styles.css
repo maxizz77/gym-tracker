@@ -798,7 +798,7 @@ label {
 /* === SETS === */
 .sets-header {
   display: grid;
-  grid-template-columns: 22px 1fr 44px 28px 22px;
+  grid-template-columns: 22px 1fr 44px 52px;
   gap: 4px;
   padding: 4px 10px;
   font-size: 0.58rem;
@@ -821,7 +821,7 @@ label {
 /* === COMPACT SET ROW === */
 .set-row-compact {
   display: grid;
-  grid-template-columns: 22px 1fr 44px 28px 22px;
+  grid-template-columns: 22px 1fr 44px 52px;
   gap: 4px;
   align-items: center;
   padding: 4px 10px;
