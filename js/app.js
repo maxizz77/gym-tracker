@@ -1119,8 +1119,16 @@ const App = {
     // Track muscle selections per day in editingSplit.days[idx].muscles (array)
     this.editingSplit.days.forEach(d => {
       d.muscles = d.muscles || this.parseMusclesFromLabel(d.label || '');
-      // Clean up exercises from unselected muscle groups, but preserve user's manual selections
+      // Clean up exercises from unselected muscle groups, but preserve user's manual selections.
+      // If the day has muscle groups selected but no valid exercises saved (broken/legacy state),
+      // auto-populate exercises for those groups so the editor and workout screen are usable.
+      const before = (d.exerciseIds || []).length;
       this.syncExercisesForDay(d, false);
+      // If muscle groups are selected but nothing valid remains (common broken state after earlier bug),
+      // repopulate with exercises from the selected groups.
+      if (d.muscles.length > 0 && (d.exerciseIds || []).length === 0) {
+        this.syncExercisesForDay(d, true);
+      }
     });
 
     const renderDays = () => this.editingSplit.days.map((d, idx) => {
