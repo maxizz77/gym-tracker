@@ -493,6 +493,7 @@ const App = {
           <span>Вага / Повтори</span>
           <span>RIR</span>
           <span></span>
+          <span></span>
         </div>
         <div class="sets-container" id="sets-${ex.id}"></div>
         <div class="set-meta-row" style="background:transparent; border:none; padding-top:0;">
