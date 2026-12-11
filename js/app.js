@@ -23,6 +23,7 @@ const App = {
     DB.migrateSplitFormat();
     this.repairSplitData();
     this.loadSettings();
+    this.enhanceDateInputs();
     this.bindNav();
     this.bindTrainTab();
     this.bindSplitsTab();
@@ -33,6 +34,212 @@ const App = {
     this.bindTimer();
     this.bindModal();
     this.initTrainTab();
+  },
+
+  // === MODERN DATE PICKER ===
+  formatDateDisplay(iso) {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return 'Оберіть дату';
+    const [y, m, d] = iso.split('-');
+    return `${d}.${m}.${y}`;
+  },
+
+  enhanceDateInputs() {
+    document.querySelectorAll('input[type="date"]').forEach(input => this.enhanceDateInput(input));
+    this.bindDatePickerOnce();
+  },
+
+  enhanceDateInput(input) {
+    if (!input || input.__dateEnhanced) return;
+    input.__dateEnhanced = true;
+
+    const field = document.createElement('div');
+    field.className = 'date-field';
+    if (input.classList.contains('input-sm')) field.classList.add('date-field-sm');
+    input.parentNode.insertBefore(field, input);
+    field.appendChild(input);
+
+    const display = document.createElement('button');
+    display.type = 'button';
+    display.className = 'date-field-display';
+    display.setAttribute('aria-haspopup', 'dialog');
+    display.innerHTML = `<span class="date-field-text"></span>
+      <span class="date-field-icon" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+      </span>`;
+    field.appendChild(display);
+
+    const textEl = display.querySelector('.date-field-text');
+    const sync = () => { textEl.textContent = this.formatDateDisplay(input.value); };
+
+    input.classList.add('date-native-hidden');
+    input.setAttribute('tabindex', '-1');
+    input.setAttribute('aria-hidden', 'true');
+
+    // Keep the visible label in sync with programmatic value updates too.
+    const nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    if (nativeValue && nativeValue.get && nativeValue.set) {
+      Object.defineProperty(input, 'value', {
+        configurable: true,
+        enumerable: true,
+        get() { return nativeValue.get.call(this); },
+        set(v) { nativeValue.set.call(this, v); sync(); },
+      });
+    }
+    input.addEventListener('change', sync);
+    input.addEventListener('input', sync);
+
+    display.addEventListener('click', (e) => {
+      e.preventDefault();
+      this.openDatePicker(input, field);
+    });
+
+    sync();
+  },
+
+  bindDatePickerOnce() {
+    if (this.__datePickerBound) return;
+    this.__datePickerBound = true;
+
+    document.addEventListener('pointerdown', (e) => {
+      const pop = document.getElementById('date-picker-popover');
+      if (!pop || !pop.classList.contains('visible')) return;
+      if (pop.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('.date-field')) return;
+      this.closeDatePicker();
+    }, true);
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') this.closeDatePicker();
+    });
+
+    window.addEventListener('scroll', () => {
+      if (this._datePicker) this.positionDatePicker();
+    }, true);
+    window.addEventListener('resize', () => {
+      if (this._datePicker) this.positionDatePicker();
+    });
+  },
+
+  openDatePicker(input, anchor) {
+    let pop = document.getElementById('date-picker-popover');
+    if (!pop) {
+      pop = document.createElement('div');
+      pop.id = 'date-picker-popover';
+      pop.className = 'date-picker-popover';
+      pop.setAttribute('role', 'dialog');
+      pop.addEventListener('click', (e) => this.handleDatePickerClick(e));
+      document.body.appendChild(pop);
+    }
+
+    const iso = input.value;
+    let base = new Date();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+      const [y, m, d] = iso.split('-').map(Number);
+      base = new Date(y, m - 1, d);
+    }
+    this._datePicker = {
+      input,
+      anchor,
+      year: base.getFullYear(),
+      month: base.getMonth(),
+      selected: /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : '',
+    };
+
+    pop.classList.add('visible');
+    this.renderDatePickerMonth();
+  },
+
+  positionDatePicker() {
+    const pop = document.getElementById('date-picker-popover');
+    const st = this._datePicker;
+    if (!pop || !st) return;
+    const r = st.anchor.getBoundingClientRect();
+    const pr = pop.getBoundingClientRect();
+    const margin = 8;
+    let top = r.bottom + margin;
+    if (top + pr.height > window.innerHeight - margin) {
+      top = r.top - pr.height - margin;
+    }
+    top = Math.max(margin, Math.min(top, window.innerHeight - pr.height - margin));
+    let left = r.left;
+    left = Math.max(margin, Math.min(left, window.innerWidth - pr.width - margin));
+    pop.style.top = top + 'px';
+    pop.style.left = left + 'px';
+  },
+
+  renderDatePickerMonth() {
+    const pop = document.getElementById('date-picker-popover');
+    const st = this._datePicker;
+    if (!pop || !st) return;
+
+    const months = ['Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень', 'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'];
+    const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+    const first = new Date(st.year, st.month, 1);
+    const startOffset = (first.getDay() + 6) % 7; // Monday-based grid
+    const gridStart = new Date(st.year, st.month, 1 - startOffset);
+    const todayIso = todayISO();
+
+    let cells = '';
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const cls = ['dp-day'];
+      if (d.getMonth() !== st.month) cls.push('other');
+      if (iso === todayIso) cls.push('today');
+      if (iso === st.selected) cls.push('selected');
+      cells += `<button type="button" class="${cls.join(' ')}" data-iso="${iso}">${d.getDate()}</button>`;
+    }
+
+    pop.innerHTML = `
+      <div class="dp-header">
+        <div class="dp-title">${months[st.month]} ${st.year}</div>
+        <div class="dp-nav">
+          <button type="button" data-dp-nav="-1" aria-label="Попередній місяць">‹</button>
+          <button type="button" data-dp-nav="1" aria-label="Наступний місяць">›</button>
+        </div>
+      </div>
+      <div class="dp-weekdays">${weekdays.map(w => `<div>${w}</div>`).join('')}</div>
+      <div class="dp-grid">${cells}</div>
+      <div class="dp-footer">
+        <button type="button" data-dp-clear>Очистити</button>
+        <button type="button" data-dp-today>Сьогодні</button>
+      </div>
+    `;
+    this.positionDatePicker();
+  },
+
+  handleDatePickerClick(e) {
+    const st = this._datePicker;
+    if (!st) return;
+
+    const nav = e.target.closest('[data-dp-nav]');
+    if (nav) {
+      st.month += parseInt(nav.getAttribute('data-dp-nav'), 10);
+      if (st.month < 0) { st.month = 11; st.year--; }
+      if (st.month > 11) { st.month = 0; st.year++; }
+      this.renderDatePickerMonth();
+      return;
+    }
+    if (e.target.closest('[data-dp-today]')) return this.commitDate(todayISO());
+    if (e.target.closest('[data-dp-clear]')) return this.commitDate('');
+    const day = e.target.closest('[data-iso]');
+    if (day) this.commitDate(day.getAttribute('data-iso'));
+  },
+
+  commitDate(iso) {
+    const st = this._datePicker;
+    if (!st) return;
+    const input = st.input;
+    input.value = iso;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    this.closeDatePicker();
+  },
+
+  closeDatePicker() {
+    const pop = document.getElementById('date-picker-popover');
+    if (pop) pop.classList.remove('visible');
+    this._datePicker = null;
   },
 
   // One-time/self-healing repair for broken split data from older buggy versions.
