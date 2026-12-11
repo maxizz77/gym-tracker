@@ -567,6 +567,7 @@ const App = {
       }
     });
     if (fab) fab.classList.add('visible');
+    this.bindTrainExerciseDrag();
     this.updateProgress();
     this.autosaveWorkout();
   },
@@ -574,6 +575,7 @@ const App = {
   createExerciseEntry(ex, exIndex) {
     const div = document.createElement('div');
     div.className = 'exercise-entry';
+    div.setAttribute('data-ex-id', ex.id != null ? String(ex.id) : '');
     if (ex.completed) div.classList.add('completed');
 
     const lastPerf = DB.getLastPerformance(ex.name, ex.exerciseId);
@@ -605,6 +607,7 @@ const App = {
 
     div.innerHTML = `
       <div class="exercise-entry-header">
+        <span class="drag-handle" title="Утримуйте, щоб перемістити">⠿</span>
         <button class="exercise-toggle-btn ${ex.completed ? 'checked' : ''}" onclick="App.toggleExerciseComplete(${exIndex})" title="Готово">
           ✓
         </button>
@@ -1295,8 +1298,9 @@ const App = {
     const renderDays = () => this.editingSplit.days.map((d, idx) => {
       const exercises = d.exerciseIds.map(id => {
         const ex = DB.getExercises().find(e => e.id === id);
-        return ex ? `<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid var(--border);">
-          <span style="font-size:0.85rem;">${ex.name}</span>
+        return ex ? `<div class="split-editor-ex-row" data-ex-id="${id}">
+          <span class="drag-handle" title="Утримуйте, щоб перемістити">⠿</span>
+          <span class="split-editor-ex-name">${ex.name}</span>
           <button class="icon-btn danger" style="width:26px; height:26px;" onclick="App.removeExerciseFromSplitDay(${idx}, '${id}')">✕</button>
         </div>` : '';
       }).join('');
@@ -1325,13 +1329,14 @@ const App = {
             <label>Групи м'язів</label>
             <div class="muscle-filter">${muscleChips}</div>
           </div>
-          <div>${exercises || '<div style="font-size:0.8rem; color:var(--text-tertiary);">Немає вправ</div>'}</div>
+          <div class="split-editor-ex-list" data-day-idx="${idx}">${exercises || '<div style="font-size:0.8rem; color:var(--text-tertiary); padding:6px 0;">Немає вправ</div>'}</div>
         </div>
       `;
     }).join('');
 
     this.openModal(`
       <div class="modal-title">${splitId ? 'Редагувати спліт' : 'Новий спліт'}</div>
+      <div class="drag-hint">Утримуйте ⠿ біля вправи, щоб змінити порядок</div>
       <div class="form-col mb-16">
         <label>Назва спліту</label>
         <input type="text" class="input" id="split-edit-name" value="${split.name}">
@@ -1343,6 +1348,7 @@ const App = {
         <button class="btn btn-primary" onclick="App.saveSplit()">Зберегти</button>
       </div>
     `);
+    this.bindSplitEditorDrag();
   },
 
   addSplitDay() {
@@ -1444,6 +1450,214 @@ const App = {
     return str.toLowerCase().replace(/[^a-z0-9а-яіїєґ]/gi, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
   },
 
+  // === DRAG & DROP REORDER (press and hold) ===
+  // Generic long-press sorter used by the split editor and the workout screen.
+  enableDragList(container, opts = {}) {
+    if (!container) return;
+    if (container.__dragDown) {
+      container.removeEventListener('pointerdown', container.__dragDown);
+      container.__dragDown = null;
+    }
+
+    const itemSel = opts.itemSelector;
+    const handleSel = opts.handleSelector || null;
+    const longPressSel = opts.longPressSelector || null;
+    const delay = opts.longPressDelay != null ? opts.longPressDelay : 320;
+    const onDrop = opts.onDrop || function () {};
+
+    let st = null;
+
+    const scrollParentOf = (el) => {
+      let node = el.parentElement;
+      while (node && node !== document.body) {
+        const s = getComputedStyle(node);
+        if (/(auto|scroll)/.test(s.overflowY) && node.scrollHeight > node.clientHeight + 2) return node;
+        node = node.parentElement;
+      }
+      return null;
+    };
+
+    const finish = (fireDrop) => {
+      if (!st) return;
+      const item = st.item;
+      const active = st.active;
+      if (st.timer) clearTimeout(st.timer);
+      if (st.ghost && st.ghost.parentNode) st.ghost.parentNode.removeChild(st.ghost);
+      if (item) item.classList.remove('drag-source');
+      document.body.classList.remove('dragging-active');
+      window.removeEventListener('pointermove', onMove, { passive: false });
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      st = null;
+
+      if (active && fireDrop) {
+        const ids = Array.from(container.querySelectorAll(itemSel))
+          .map(el => el.getAttribute('data-ex-id'))
+          .filter(Boolean);
+        // Swallow the click that would otherwise fire after releasing the drag.
+        const swallow = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+        document.addEventListener('click', swallow, true);
+        setTimeout(() => document.removeEventListener('click', swallow, true), 350);
+        onDrop(ids);
+      }
+    };
+
+    const activate = () => {
+      if (!st || st.active) return;
+      const item = st.item;
+      st.active = true;
+      st.timer = null;
+      const rect = item.getBoundingClientRect();
+      st.offsetY = st.startY - rect.top;
+
+      const ghost = item.cloneNode(true);
+      ghost.removeAttribute('id');
+      ghost.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+      ghost.classList.add('drag-ghost');
+      ghost.style.position = 'fixed';
+      ghost.style.left = rect.left + 'px';
+      ghost.style.top = rect.top + 'px';
+      ghost.style.width = rect.width + 'px';
+      ghost.style.height = rect.height + 'px';
+      ghost.style.margin = '0';
+      ghost.style.pointerEvents = 'none';
+      ghost.style.zIndex = '10000';
+      document.body.appendChild(ghost);
+      st.ghost = ghost;
+
+      item.classList.add('drag-source');
+      document.body.classList.add('dragging-active');
+      if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
+    };
+
+    const onMove = (e) => {
+      if (!st) return;
+      if (!st.active) {
+        // Moved before the long-press fired: treat as a scroll, not a drag.
+        if (Math.hypot(e.clientX - st.startX, e.clientY - st.startY) > 10) finish(false);
+        return;
+      }
+      e.preventDefault();
+      if (st.ghost) {
+        st.ghost.style.top = Math.max(0, e.clientY - st.offsetY) + 'px';
+      }
+
+      // Auto-scroll the nearest scrollable container (modal or page).
+      const scroller = st.scroller;
+      const EDGE = 72;
+      if (scroller) {
+        const rr = scroller.getBoundingClientRect();
+        if (e.clientY < rr.top + EDGE) scroller.scrollTop -= 14;
+        else if (e.clientY > rr.bottom - EDGE) scroller.scrollTop += 14;
+      } else {
+        if (e.clientY < EDGE) window.scrollBy(0, -14);
+        else if (e.clientY > window.innerHeight - EDGE) window.scrollBy(0, 14);
+      }
+
+      // Live reorder: insert before/after the row under the pointer.
+      const siblings = Array.from(container.querySelectorAll(itemSel)).filter(el => el !== st.item);
+      let target = null;
+      let placeAfter = false;
+      for (const el of siblings) {
+        const r = el.getBoundingClientRect();
+        if (e.clientY < r.top + r.height / 2) { target = el; placeAfter = false; break; }
+        if (e.clientY < r.bottom) { target = el; placeAfter = true; break; }
+      }
+      if (target) {
+        if (placeAfter) {
+          const ref = target.nextElementSibling;
+          if (ref !== st.item) container.insertBefore(st.item, ref);
+        } else if (target !== st.item.nextElementSibling) {
+          container.insertBefore(st.item, target);
+        }
+      } else if (siblings.length) {
+        container.appendChild(st.item);
+      }
+    };
+
+    const onUp = () => finish(true);
+
+    const onDown = (e) => {
+      if (e.button != null && e.button !== 0) return;
+      const item = e.target.closest(itemSel);
+      if (!item || !container.contains(item)) return;
+
+      const handle = handleSel ? e.target.closest(handleSel) : null;
+      if (!handle) {
+        if (e.target.closest('button, input, select, textarea, a')) return;
+        if (longPressSel && !e.target.closest(longPressSel)) return;
+      }
+
+      if (handle) e.preventDefault();
+      st = {
+        item,
+        active: false,
+        timer: null,
+        startX: e.clientX,
+        startY: e.clientY,
+        scroller: scrollParentOf(item),
+      };
+      const wait = handle ? 60 : delay;
+      st.timer = setTimeout(activate, wait);
+      window.addEventListener('pointermove', onMove, { passive: false });
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    };
+
+    container.addEventListener('pointerdown', onDown);
+    container.__dragDown = onDown;
+  },
+
+  bindSplitEditorDrag() {
+    const lists = document.querySelectorAll('#split-days-editor .split-editor-ex-list');
+    lists.forEach(list => {
+      const dayIdx = parseInt(list.getAttribute('data-day-idx'), 10);
+      this.enableDragList(list, {
+        itemSelector: '.split-editor-ex-row',
+        handleSelector: '.drag-handle',
+        longPressSelector: '.split-editor-ex-row',
+        longPressDelay: 280,
+        onDrop: (ids) => {
+          const day = this.editingSplit && this.editingSplit.days ? this.editingSplit.days[dayIdx] : null;
+          if (!day) return;
+          day.exerciseIds = ids;
+          this.refreshSplitEditorDays();
+        },
+      });
+    });
+  },
+
+  bindTrainExerciseDrag() {
+    const list = document.getElementById('train-exercises');
+    if (!list) return;
+    this.enableDragList(list, {
+      itemSelector: '.exercise-entry',
+      handleSelector: '.drag-handle',
+      longPressSelector: '.exercise-entry-header',
+      longPressDelay: 280,
+      onDrop: (ids) => this.reorderWorkoutExercises(ids),
+    });
+  },
+
+  reorderWorkoutExercises(ids) {
+    if (!this.currentWorkout || !Array.isArray(this.currentWorkout.exercises)) return;
+    const byId = new Map();
+    this.currentWorkout.exercises.forEach(ex => {
+      if (ex && ex.id != null) byId.set(String(ex.id), ex);
+    });
+    const ordered = [];
+    ids.forEach(id => {
+      const ex = byId.get(String(id));
+      if (ex) { ordered.push(ex); byId.delete(String(id)); }
+    });
+    // Keep any exercise that somehow wasn't represented in the DOM.
+    byId.forEach(ex => ordered.push(ex));
+    if (ordered.length !== this.currentWorkout.exercises.length) return;
+    this.currentWorkout.exercises = ordered;
+    this.autosaveWorkout();
+    this.renderTrainExercises();
+  },
+
   addExerciseToSplitDay(dayIdx, exId) {
     const day = this.editingSplit && this.editingSplit.days ? this.editingSplit.days[dayIdx] : null;
     if (!day) return;
@@ -1470,8 +1684,9 @@ const App = {
     const renderDays = () => this.editingSplit.days.map((d, idx) => {
       const exercises = d.exerciseIds.map(id => {
         const ex = DB.getExercises().find(e => e.id === id);
-        return ex ? `<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid var(--border);">
-          <span style="font-size:0.85rem;">${ex.name}</span>
+        return ex ? `<div class="split-editor-ex-row" data-ex-id="${id}">
+          <span class="drag-handle" title="Утримуйте, щоб перемістити">⠿</span>
+          <span class="split-editor-ex-name">${ex.name}</span>
           <button class="icon-btn danger" style="width:26px; height:26px;" onclick="App.removeExerciseFromSplitDay(${idx}, '${id}')">✕</button>
         </div>` : '';
       }).join('');
@@ -1500,12 +1715,13 @@ const App = {
             <label>Групи м'язів</label>
             <div class="muscle-filter">${muscleChips}</div>
           </div>
-          <div>${exercises || '<div style="font-size:0.8rem; color:var(--text-tertiary);">Немає вправ</div>'}</div>
+          <div class="split-editor-ex-list" data-day-idx="${idx}">${exercises || '<div style="font-size:0.8rem; color:var(--text-tertiary); padding:6px 0;">Немає вправ</div>'}</div>
         </div>
       `;
     }).join('');
 
     document.getElementById('split-days-editor').innerHTML = renderDays();
+    this.bindSplitEditorDrag();
   },
 
   toggleMuscleChip(dayIdx, muscle) {

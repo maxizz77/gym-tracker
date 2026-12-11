@@ -768,6 +768,93 @@ label {
   gap: 4px;
 }
 
+/* === DRAG & DROP REORDER === */
+.drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  /* Prevent the page from scrolling when the grip is used to start a drag */
+  touch-action: none;
+}
+
+.drag-handle:active {
+  color: var(--accent);
+  cursor: grabbing;
+  background: var(--surface-3);
+}
+
+.exercise-entry-header > .drag-handle {
+  margin-right: 2px;
+}
+
+.drag-ghost {
+  opacity: 0.96;
+  transform: scale(1.015);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.drag-source {
+  opacity: 0.25;
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+}
+
+body.dragging-active {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body.dragging-active * {
+  cursor: grabbing !important;
+}
+
+.split-editor-ex-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.split-editor-ex-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.split-editor-ex-row:last-child {
+  border-bottom: none;
+}
+
+.split-editor-ex-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.drag-hint {
+  font-size: 0.72rem;
+  color: var(--text-tertiary);
+  margin: -8px 0 12px;
+}
+
 .icon-btn {
   width: 28px;
   height: 28px;
