@@ -336,31 +336,15 @@ const App = {
           const validIds = [...new Set(day.exerciseIds.filter(id => allExercises.some(e => e.id === id)))];
           if (validIds.length !== day.exerciseIds.length) { day.exerciseIds = validIds; changed = true; }
 
-          let matching = day.muscles.length > 0
-            ? validIds.filter(id => {
-                const ex = allExercises.find(e => e.id === id);
-                return ex && day.muscles.includes(ex.muscleGroup);
-              })
-            : validIds;
-
           // Selected groups match nothing in the exercise database (old/renamed groups):
           // clear them so the day is not stuck with an empty exercise picker.
-          if (day.muscles.length > 0 && matching.length === 0 &&
+          if (day.muscles.length > 0 &&
               allExercises.filter(ex => day.muscles.includes(ex.muscleGroup)).length === 0) {
             day.muscles = [];
-            matching = validIds;
             changed = true;
           }
 
-          // Groups selected but nothing saved for them: repopulate from those groups.
-          if (matching.length === 0 && day.muscles.length > 0) {
-            matching = allExercises.filter(ex => day.muscles.includes(ex.muscleGroup)).map(ex => ex.id);
-          }
-
-          if (matching.length !== day.exerciseIds.length) {
-            day.exerciseIds = matching;
-            changed = true;
-          }
+          // The exercise list is manual — never repopulate it automatically.
           if (day.muscles.length > 0 && !day.label) {
             day.label = day.muscles.join(' + ');
             changed = true;
@@ -632,66 +616,9 @@ const App = {
 
     const allExercises = DB.getExercises();
 
-    // Determine selected muscle groups for this day
-    let muscles = this.normalizeMuscles(
-      (Array.isArray(day.muscles) && day.muscles.length > 0)
-        ? day.muscles
-        : this.parseMusclesFromLabel(day.label || '')
-    );
-
-    // Legacy/broken fallback: infer muscles from existing exercise IDs.
-    if (muscles.length === 0 && Array.isArray(day.exerciseIds) && day.exerciseIds.length > 0) {
-      const inferred = [];
-      day.exerciseIds.forEach(id => {
-        const ex = allExercises.find(e => e.id === id);
-        if (ex && ex.muscleGroup && !inferred.includes(ex.muscleGroup)) inferred.push(ex.muscleGroup);
-      });
-      muscles = this.normalizeMuscles(inferred);
-    }
-
-    // Determine which exercise IDs to load (drop stale IDs first)
-    const validSaved = [...new Set((day.exerciseIds || []).filter(id => allExercises.some(e => e.id === id)))];
-    let exerciseIds = validSaved;
-
-    if (muscles.length > 0) {
-      // Prefer saved exercises that belong to the selected muscle groups.
-      const filtered = validSaved.filter(id => {
-        const ex = allExercises.find(e => e.id === id);
-        return ex && muscles.includes(ex.muscleGroup);
-      });
-
-      if (filtered.length > 0) {
-        exerciseIds = filtered;
-      } else {
-        // Broken/legacy split: groups selected but nothing valid saved for them.
-        // Show all exercises from those groups so the workout screen is not empty.
-        const byMuscles = allExercises
-          .filter(ex => muscles.includes(ex.muscleGroup))
-          .map(ex => ex.id);
-
-        if (byMuscles.length > 0) {
-          exerciseIds = byMuscles;
-
-          // Self-heal persisted split data so the fix sticks for next time.
-          day.exerciseIds = [...byMuscles];
-          if (!Array.isArray(day.muscles) || day.muscles.length === 0) day.muscles = [...muscles];
-          if (!day.label) day.label = muscles.join(' + ');
-          const splits = DB.getSplits();
-          const si = splits.findIndex(s => s.id === this.currentSplit.id);
-          if (si >= 0 && splits[si].days && splits[si].days[idx]) {
-            splits[si].days[idx].exerciseIds = [...byMuscles];
-            splits[si].days[idx].muscles = [...(day.muscles || muscles)];
-            splits[si].days[idx].label = splits[si].days[idx].label || muscles.join(' + ');
-            DB.saveSplits(splits);
-            this.currentSplit = splits[si];
-          }
-        }
-        // else: keep validSaved (even from other groups) instead of an empty workout.
-      }
-    }
-
-    // Deduplicate and drop stale IDs
-    exerciseIds = [...new Set(exerciseIds)].filter(id => allExercises.some(e => e.id === id));
+    // The exercise list is entirely manual: load exactly what was saved for the day.
+    // Muscle groups only filter the picker in the split editor; they never add exercises.
+    const exerciseIds = [...new Set((day.exerciseIds || []).filter(id => allExercises.some(e => e.id === id)))];
 
     exerciseIds.forEach(exId => {
       const ex = allExercises.find(e => e.id === exId);
@@ -746,49 +673,17 @@ const App = {
     return result;
   },
 
-  // Sync exerciseIds for a day based on selected muscle groups.
-  // Keeps manually added/removed exercises within selected groups, removes exercises from unselected groups.
-  // When addMissing is true, also adds all exercises from selected muscle groups that aren't included yet.
-  syncExercisesForDay(day, addMissing = false) {
+  // Normalize a day's data: canonical muscle names and a clean manual exercise list.
+  // Muscle chips are only a picker filter — the exercise list is never generated automatically.
+  syncExercisesForDay(day) {
     if (!day) return;
-    const muscles = this.normalizeMuscles(
+    day.muscles = this.normalizeMuscles(
       (Array.isArray(day.muscles) && day.muscles.length > 0)
         ? day.muscles
         : this.parseMusclesFromLabel(day.label || '')
     );
-    day.muscles = muscles;
     const allExercises = DB.getExercises();
-
-    const existingValid = [...new Set((day.exerciseIds || []).filter(id => allExercises.some(e => e.id === id)))];
-
-    if (muscles.length === 0) {
-      // No muscle groups selected: keep existing exercise list as-is.
-      // (Previously this stripped all known-muscle exercises, which broke manual adding.)
-      day.exerciseIds = existingValid;
-      return;
-    }
-
-    const matching = existingValid.filter(id => {
-      const ex = allExercises.find(e => e.id === id);
-      return ex && muscles.includes(ex.muscleGroup);
-    });
-
-    // Never erase everything: if none of the saved exercises belong to the selected
-    // groups, keep the valid saved ones instead of showing an empty day.
-    let exerciseIds = matching.length > 0 ? matching : existingValid;
-
-    // Safety net: if nothing valid remains, repopulate from the selected groups.
-    if (addMissing || exerciseIds.length === 0) {
-      muscles.forEach(muscle => {
-        allExercises.forEach(ex => {
-          if (ex.muscleGroup === muscle && !exerciseIds.includes(ex.id)) {
-            exerciseIds.push(ex.id);
-          }
-        });
-      });
-    }
-
-    day.exerciseIds = [...new Set(exerciseIds)];
+    day.exerciseIds = [...new Set((day.exerciseIds || []).filter(id => allExercises.some(e => e.id === id)))];
   },
   updateActiveDayUI() {
     document.querySelectorAll('.split-day').forEach((el, idx) => {
@@ -1559,13 +1454,8 @@ const App = {
         }
       }
 
-      // Clean up exercises from unselected muscle groups, but preserve user's manual selections.
-      this.syncExercisesForDay(d, false);
-      // If muscle groups are selected but nothing valid remains (common broken/legacy state),
-      // repopulate with exercises from the selected groups.
-      if (d.muscles.length > 0 && (d.exerciseIds || []).length === 0) {
-        this.syncExercisesForDay(d, true);
-      }
+      // Keep the user's manual exercise selection exactly as saved.
+      this.syncExercisesForDay(d);
     });
 
     const renderDays = () => this.editingSplit.days.map((d, idx) => {
@@ -1591,7 +1481,7 @@ const App = {
               <input type="text" class="input" value="${d.name}" onchange="App.editingSplit.days[${idx}].name = this.value" style="text-align:center;">
             </div>
             <div class="form-col">
-              <label>Вправи</label>
+              <label>Вправи${(d.exerciseIds || []).length ? ' · ' + d.exerciseIds.length : ''}</label>
               <button class="btn btn-outline btn-block" onclick="App.openAddExerciseToSplit(${idx})" style="font-size:0.8rem;">+ Додати</button>
             </div>
             <div class="form-col" style="flex:0; display:flex; align-items:flex-end;">
@@ -1599,7 +1489,7 @@ const App = {
             </div>
           </div>
           <div class="form-col" style="margin-bottom:8px;">
-            <label>Групи м'язів</label>
+            <label>Групи м'язів (фільтр)</label>
             <div class="muscle-filter">${muscleChips}</div>
           </div>
           <div class="split-editor-ex-list" data-day-idx="${idx}">${exercises || '<div style="font-size:0.8rem; color:var(--text-tertiary); padding:6px 0;">Немає вправ</div>'}</div>
@@ -1610,6 +1500,7 @@ const App = {
     this.openModal(`
       <div class="modal-title">${splitId ? 'Редагувати спліт' : 'Новий спліт'}</div>
       <div class="drag-hint">Утримуйте ⠿ біля вправи, щоб змінити порядок</div>
+      <div class="drag-hint">Групи м'язів лише фільтрують список — вправи додаються вручну</div>
       <div class="form-col mb-16">
         <label>Назва спліту</label>
         <input type="text" class="input" id="split-edit-name" value="${split.name}">
@@ -1646,44 +1537,65 @@ const App = {
         ? day.muscles
         : this.parseMusclesFromLabel(day.label || '')
     );
-    // Only show exercises from selected muscle groups (or all if none selected).
-    // If the selected groups match nothing, show all exercises so adding still works.
-    let allExercises = muscles.length > 0
-      ? DB.getExercises().filter(e => muscles.includes(e.muscleGroup))
-      : DB.getExercises();
-    if (allExercises.length === 0) allExercises = DB.getExercises();
-    const html = `
+
+    this._splitPickerDayIdx = dayIdx;
+    // Start on the day's single group (if exactly one is chosen), otherwise show all.
+    this._splitPickerMuscle = muscles.length === 1 ? muscles[0] : '';
+
+    const chips = `<span class="muscle-chip ${this._splitPickerMuscle === '' ? 'active' : ''}" onclick="App.filterSplitExercisePicker('')">Усі</span>` +
+      MUSCLE_GROUPS.map(g =>
+        `<span class="muscle-chip ${g === this._splitPickerMuscle ? 'active' : ''}" onclick="App.filterSplitExercisePicker('${g}')">${g}</span>`
+      ).join('');
+
+    this.openModal(`
       <div class="modal-title" style="display:flex; justify-content:space-between; align-items:center;">
-        <span>Обрати вправу${muscles.length > 0 ? ` (${muscles.join(' + ')})` : ''}</span>
+        <span>Обрати вправи</span>
         <button class="icon-btn" onclick="App.openSplitEditor('${this.editingSplit.id}')" title="Закрити">✕</button>
       </div>
+      <div class="split-picker-hint">Натискайте вправу, щоб додати або прибрати її. <span id="split-pick-count"></span></div>
       <div class="search-box mb-12">
         <input type="text" class="input" id="split-ex-search" placeholder="Пошук..." oninput="App.renderSplitExerciseSearch(${dayIdx})">
       </div>
-      <div id="split-ex-list" class="split-ex-list">
-        ${this.renderSplitExerciseList(dayIdx, allExercises)}
-      </div>
+      <div class="muscle-filter" id="split-picker-filter">${chips}</div>
+      <div id="split-ex-list" class="split-ex-list"></div>
       <div class="modal-actions">
-        <button class="btn btn-outline btn-block" onclick="App.openSplitEditor('${this.editingSplit.id}')">Назад</button>
+        <button class="btn btn-primary btn-block" onclick="App.openSplitEditor('${this.editingSplit.id}')">Готово</button>
       </div>
-    `;
-    this.openModal(html);
+    `);
+    this.renderSplitExerciseSearch(dayIdx);
+  },
+
+  filterSplitExercisePicker(muscle) {
+    this._splitPickerMuscle = muscle || '';
+    document.querySelectorAll('#split-picker-filter .muscle-chip').forEach(chip => {
+      const label = chip.textContent.trim();
+      const active = muscle === '' ? label === 'Усі' : label === muscle;
+      chip.classList.toggle('active', active);
+    });
+    this.renderSplitExerciseSearch(this._splitPickerDayIdx);
   },
 
   renderSplitExerciseSearch(dayIdx) {
-    const day = this.editingSplit.days[dayIdx];
-    const muscles = this.normalizeMuscles(
-      (day.muscles && day.muscles.length > 0)
-        ? day.muscles
-        : this.parseMusclesFromLabel(day.label || '')
-    );
-    const query = document.getElementById('split-ex-search').value.toLowerCase();
-    let pool = muscles.length > 0
-      ? DB.getExercises().filter(e => muscles.includes(e.muscleGroup))
-      : DB.getExercises();
-    if (pool.length === 0) pool = DB.getExercises();
-    const filtered = pool.filter(e => e.name.toLowerCase().includes(query));
-    document.getElementById('split-ex-list').innerHTML = this.renderSplitExerciseList(dayIdx, filtered);
+    const day = this.editingSplit && this.editingSplit.days ? this.editingSplit.days[dayIdx] : null;
+    if (!day) return;
+    const query = (document.getElementById('split-ex-search')?.value || '').toLowerCase().trim();
+    const muscle = this._splitPickerMuscle || '';
+
+    let pool = DB.getExercises();
+    if (muscle) pool = pool.filter(e => e.muscleGroup === muscle);
+    if (query) pool = pool.filter(e => e.name.toLowerCase().includes(query));
+
+    const list = document.getElementById('split-ex-list');
+    if (!list) return;
+    const scroll = list.scrollTop;
+    list.innerHTML = this.renderSplitExerciseList(dayIdx, pool);
+    list.scrollTop = scroll;
+
+    const count = document.getElementById('split-pick-count');
+    if (count) {
+      const n = (day.exerciseIds || []).length;
+      count.textContent = n > 0 ? `Обрано: ${n}` : 'Ще нічого не обрано';
+    }
   },
 
   renderSplitExerciseList(dayIdx, exercises) {
@@ -1701,16 +1613,20 @@ const App = {
 
     let currentGroup = null;
     let html = '';
+    const day = this.editingSplit.days[dayIdx];
+    const chosenIds = new Set((day && day.exerciseIds) || []);
     sorted.forEach(ex => {
       if (ex.muscleGroup !== currentGroup) {
         currentGroup = ex.muscleGroup;
         html += `<div class="exercise-group-header">${currentGroup}</div>`;
       }
+      const chosen = chosenIds.has(ex.id);
       html += `
-        <div class="archive-item" onclick="App.addExerciseToSplitDay(${dayIdx}, '${ex.id}')">
+        <div class="archive-item split-pick-item ${chosen ? 'chosen' : ''}" onclick="App.addExerciseToSplitDay(${dayIdx}, '${ex.id}')">
           <div class="archive-item-header">
             <span class="exercise-name-display">${ex.name}</span>
             <span class="ex-badge muscle muscle-${this.toKebab(currentGroup)}">${ex.muscleGroup}</span>
+            <span class="split-pick-mark" aria-hidden="true">${chosen ? '✓' : '+'}</span>
           </div>
         </div>
       `;
@@ -1944,13 +1860,19 @@ const App = {
         : this.parseMusclesFromLabel(day.label || '')
     );
 
-    if (!day.exerciseIds.includes(exId)) day.exerciseIds.push(exId);
-    // Make sure the exercise's muscle group is selected, otherwise sync would drop it.
-    if (ex.muscleGroup && !day.muscles.includes(ex.muscleGroup)) {
-      day.muscles.push(ex.muscleGroup);
-      day.label = day.muscles.join(' + ');
+    const at = day.exerciseIds.indexOf(exId);
+    if (at >= 0) {
+      // Tapping an already added exercise removes it again.
+      day.exerciseIds.splice(at, 1);
+    } else {
+      day.exerciseIds.push(exId);
+      // Remember the group so the day label and the picker filter stay useful.
+      if (ex.muscleGroup && !day.muscles.includes(ex.muscleGroup)) day.muscles.push(ex.muscleGroup);
     }
-    this.openSplitEditor(this.editingSplit.id);
+    day.label = day.muscles.join(' + ');
+
+    // Stay in the picker so several exercises can be chosen in a row.
+    this.renderSplitExerciseSearch(dayIdx);
   },
 
   refreshSplitEditorDays() {
@@ -1977,7 +1899,7 @@ const App = {
               <input type="text" class="input" value="${d.name}" onchange="App.editingSplit.days[${idx}].name = this.value" style="text-align:center;">
             </div>
             <div class="form-col">
-              <label>Вправи</label>
+              <label>Вправи${(d.exerciseIds || []).length ? ' · ' + d.exerciseIds.length : ''}</label>
               <button class="btn btn-outline btn-block" onclick="App.openAddExerciseToSplit(${idx})" style="font-size:0.8rem;">+ Додати</button>
             </div>
             <div class="form-col" style="flex:0; display:flex; align-items:flex-end;">
@@ -1985,7 +1907,7 @@ const App = {
             </div>
           </div>
           <div class="form-col" style="margin-bottom:8px;">
-            <label>Групи м'язів</label>
+            <label>Групи м'язів (фільтр)</label>
             <div class="muscle-filter">${muscleChips}</div>
           </div>
           <div class="split-editor-ex-list" data-day-idx="${idx}">${exercises || '<div style="font-size:0.8rem; color:var(--text-tertiary); padding:6px 0;">Немає вправ</div>'}</div>
@@ -2007,25 +1929,12 @@ const App = {
     );
     const i = day.muscles.indexOf(muscle);
     if (i >= 0) {
-      // Muscle group deselected: remove exercises from that group
       day.muscles.splice(i, 1);
-      const allExercises = DB.getExercises();
-      day.exerciseIds = (day.exerciseIds || []).filter(id => {
-        const ex = allExercises.find(e => e.id === id);
-        return ex && ex.muscleGroup !== muscle;
-      });
     } else {
-      // Muscle group selected: add the group and include its exercises (without duplicates).
       day.muscles.push(muscle);
-      const allExercises = DB.getExercises();
-      day.exerciseIds = day.exerciseIds || [];
-      allExercises.forEach(ex => {
-        if (ex.muscleGroup === muscle && !day.exerciseIds.includes(ex.id)) {
-          day.exerciseIds.push(ex.id);
-        }
-      });
     }
-    // Update label for compatibility with existing sync logic
+    // Chips only choose which groups the picker suggests. The exercise list stays
+    // exactly as the user built it — nothing is added or removed automatically.
     day.label = day.muscles.join(' + ');
     this.refreshSplitEditorDays();
   },

@@ -2863,6 +2863,43 @@ body.dragging-active * {
   border-bottom: 1px solid var(--border);
 }
 
+.split-picker-hint {
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+  margin-bottom: 10px;
+}
+
+.split-pick-item {
+  border: 1px solid var(--border);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.split-pick-item.chosen {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.split-pick-mark {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  color: var(--text-tertiary);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.split-pick-item.chosen .split-pick-mark {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
 /* === TOGGLE === */
 .toggle {
   position: relative;
