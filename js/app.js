@@ -1817,22 +1817,61 @@ const App = {
 
   renderProgressTab() {
     const select = document.getElementById('progress-exercise-select');
-    const workouts = DB.getWorkouts();
-    const names = new Set();
-    workouts.forEach(w => {
-      if (w.exercises) w.exercises.forEach(e => names.add(e.name));
-    });
-    DB.getSplits().forEach(s => {
-      s.days.forEach(d => {
-        d.exerciseIds.forEach(id => {
-          const ex = DB.getExercises().find(e => e.id === id);
-          if (ex) names.add(ex.name);
-        });
-      });
+    const all = DB.getExercises();
+
+    // Build the picker from the full exercise database, grouped by muscle group,
+    // so every exercise is reachable (not only the ones already performed).
+    select.innerHTML = '';
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = '— Оберіть вправу —';
+    select.appendChild(placeholder);
+
+    const groups = new Map();
+    all.forEach(ex => {
+      const g = ex.muscleGroup || 'Інше';
+      if (!groups.has(g)) groups.set(g, new Set());
+      groups.get(g).add(ex.name);
     });
 
-    select.innerHTML = '<option value="">— Оберіть вправу —</option>' +
-      [...names].sort().map(n => `<option value="${n}">${n}</option>`).join('');
+    const groupOrder = [
+      ...MUSCLE_GROUPS,
+      ...[...groups.keys()].filter(g => !MUSCLE_GROUPS.includes(g)),
+    ];
+
+    groupOrder.forEach(g => {
+      const names = groups.get(g);
+      if (!names || names.size === 0) return;
+      const og = document.createElement('optgroup');
+      og.label = g;
+      [...names].sort((a, b) => a.localeCompare(b, 'uk')).forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        og.appendChild(opt);
+      });
+      select.appendChild(og);
+    });
+
+    // Keep historical/custom exercise names that are not in the database.
+    const known = new Set(all.map(e => e.name));
+    const extras = new Set();
+    DB.getWorkouts().forEach(w => {
+      if (w.exercises) w.exercises.forEach(e => {
+        if (e.name && !known.has(e.name)) extras.add(e.name);
+      });
+    });
+    if (extras.size > 0) {
+      const og = document.createElement('optgroup');
+      og.label = 'Інші';
+      [...extras].sort((a, b) => a.localeCompare(b, 'uk')).forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        og.appendChild(opt);
+      });
+      select.appendChild(og);
+    }
 
     this.renderBodyWeightChart();
     document.getElementById('body-weight-date').value = todayISO();
