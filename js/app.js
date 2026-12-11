@@ -24,6 +24,7 @@ const App = {
     this.repairSplitData();
     this.loadSettings();
     this.enhanceDateInputs();
+    this.bindHorizontalScrollers();
     this.bindNav();
     this.bindTrainTab();
     this.bindSplitsTab();
@@ -240,6 +241,71 @@ const App = {
     const pop = document.getElementById('date-picker-popover');
     if (pop) pop.classList.remove('visible');
     this._datePicker = null;
+  },
+
+  // === HORIZONTAL CHIP ROWS (desktop) ===
+  // Chip rows (muscle filters, quick actions) scroll sideways on touch, but a
+  // desktop mouse has no swipe. Enable drag-to-scroll and wheel scrolling, and
+  // show a slim scrollbar so the overflow is discoverable.
+  bindHorizontalScrollers() {
+    if (this.__hScrollBound) return;
+    this.__hScrollBound = true;
+
+    const SEL = '.muscle-filter, .quick-actions';
+    const fromEvent = (e) => (e.target instanceof Element ? e.target.closest(SEL) : null);
+    const overflows = (el) => !!el && el.scrollWidth > el.clientWidth + 2;
+
+    let drag = null;
+
+    document.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' || e.button !== 0) return;
+      const el = fromEvent(e);
+      if (!overflows(el)) return;
+      drag = { el, startX: e.clientX, startLeft: el.scrollLeft, moved: false };
+    });
+
+    document.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.startX;
+      if (!drag.moved && Math.abs(dx) < 6) return;
+      if (!drag.moved) {
+        drag.moved = true;
+        drag.el.classList.add('is-dragging');
+      }
+      drag.el.scrollLeft = drag.startLeft - dx;
+      e.preventDefault();
+    });
+
+    const finishDrag = () => {
+      if (!drag) return;
+      drag.el.classList.remove('is-dragging');
+      if (drag.moved) this._hScrollClickBlockUntil = Date.now() + 300;
+      drag = null;
+    };
+    document.addEventListener('pointerup', finishDrag);
+    document.addEventListener('pointercancel', finishDrag);
+
+    // A drag should not also trigger the chip / button that was grabbed.
+    document.addEventListener('click', (e) => {
+      if (Date.now() > (this._hScrollClickBlockUntil || 0)) return;
+      if (!fromEvent(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+
+    // Mouse wheel over an overflowing row scrolls it sideways until its edge,
+    // then the page keeps scrolling normally.
+    document.addEventListener('wheel', (e) => {
+      if (e.ctrlKey) return;
+      const el = fromEvent(e);
+      if (!overflows(el)) return;
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (!delta) return;
+      const max = el.scrollWidth - el.clientWidth;
+      if ((el.scrollLeft <= 0 && delta < 0) || (el.scrollLeft >= max - 1 && delta > 0)) return;
+      e.preventDefault();
+      el.scrollLeft += delta;
+    }, { passive: false });
   },
 
   // One-time/self-healing repair for broken split data from older buggy versions.

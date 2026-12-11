@@ -3128,3 +3128,51 @@ body.dragging-active * {
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: var(--bg); }
 ::-webkit-scrollbar-thumb { background: var(--surface-4); border-radius: 3px; }
+
+/* === HORIZONTAL CHIP ROWS === */
+.muscle-filter.is-dragging,
+.quick-actions.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+  scroll-behavior: auto;
+}
+
+.muscle-filter.is-dragging *,
+.quick-actions.is-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (min-width: 600px) {
+  .muscle-filter,
+  .quick-actions {
+    cursor: grab;
+    scrollbar-width: thin;
+    scrollbar-color: var(--surface-4) transparent;
+    padding-bottom: 8px;
+  }
+
+  .muscle-filter::-webkit-scrollbar,
+  .quick-actions::-webkit-scrollbar {
+    display: block;
+    height: 6px;
+  }
+
+  .muscle-filter::-webkit-scrollbar-track,
+  .quick-actions::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .muscle-filter::-webkit-scrollbar-thumb,
+  .quick-actions::-webkit-scrollbar-thumb {
+    background: var(--surface-4);
+    border-radius: 6px;
+  }
+
+  .muscle-filter::-webkit-scrollbar-thumb:hover,
+  .quick-actions::-webkit-scrollbar-thumb:hover {
+    background: var(--text-tertiary);
+  }
+}
