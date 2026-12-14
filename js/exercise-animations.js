@@ -17,6 +17,9 @@ const EXA_IMG_BASE = 'assets/exa/';
 // Remaining slugs keep their legacy .png line-art plates until upgraded.
 const EXA_REALISTIC = new Set([
   'bench-press',
+  'dumbbell-incline-bench-press',
+  'cable-crossover',
+  'butterfly-machine',
 ]);
 
 // Slug → Ukrainian movement name shown under the illustration.
@@ -186,6 +189,26 @@ const EXA_MORPH = {
       { p1: [0.84, 0.20], p2: [0.86, 0.33], r: 0.13 },
       { p1: [0.34, 0.46], p2: [0.36, 0.59], r: 0.09 },
       { p1: [0.61, 0.36], p2: [0.66, 0.48], r: 0.09 },
+    ],
+  },
+  'dumbbell-incline-bench-press': {
+    bgWeight(u, v) {
+      let w2 = 0;
+      if (u > 0.42 && u < 0.56 && v < 0.33) w2 = Math.max(w2, Math.min(1, (0.33 - v) / 0.03));
+      if (u > 0.64 && u < 0.78 && v < 0.32) w2 = Math.max(w2, Math.min(1, (0.32 - v) / 0.03));
+      return w2;
+    },
+    solidSky: (u, v) => (v < 0.22),
+    suppressChestNoise: (u, v) => (u > 0.49 && u < 0.65 && v > 0.34 && v < 0.46),
+    landmarks: [
+      { p1: [0.48, 0.36], p2: [0.48, 0.36], r: 0.05 },
+      { p1: [0.69, 0.38], p2: [0.69, 0.38], r: 0.05 },
+      { p1: [0.63, 0.31], p2: [0.63, 0.31], r: 0.06 },
+      { p1: [0.55, 0.41], p2: [0.55, 0.41], r: 0.07 },
+      { p1: [0.49, 0.13], p2: [0.40, 0.27], r: 0.12 },
+      { p1: [0.48, 0.27], p2: [0.41, 0.39], r: 0.08 },
+      { p1: [0.71, 0.18], p2: [0.79, 0.37], r: 0.12 },
+      { p1: [0.72, 0.31], p2: [0.78, 0.48], r: 0.08 },
     ],
   },
 };
