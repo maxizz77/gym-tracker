@@ -429,7 +429,36 @@ const App = {
 
     this.renderSplitSelect();
 
-    // Default: select first split
+    // Try to restore an unfinished workout from localStorage
+    const saved = localStorage.getItem('gym_current_workout');
+    if (saved) {
+      try {
+        const workout = JSON.parse(saved);
+        if (workout && workout.exercises && workout.exercises.length > 0) {
+          this.currentWorkout = workout;
+          this.selectedSplitId = workout.splitId;
+          this.currentSplit = DB.getSplitById(workout.splitId);
+          if (this.currentSplit) {
+            this.currentDayIndex = this.currentSplit.days.findIndex(d => d.name === workout.splitDay);
+            if (this.currentDayIndex < 0) this.currentDayIndex = 0;
+          }
+          document.getElementById('workout-date').value = workout.date || todayISO();
+          // Sync the split dropdown if it exists
+          const splitSelect = document.getElementById('workout-split-select');
+          if (splitSelect) splitSelect.value = workout.splitId || '';
+          this.renderSplitDropdown();
+          this.renderSplitDays();
+          this.updateActiveDayUI();
+          this.renderTrainExercises();
+          return; // Workout restored — don't create a new one
+        }
+      } catch (e) {
+        console.error('Failed to restore workout:', e);
+        localStorage.removeItem('gym_current_workout');
+      }
+    }
+
+    // No saved workout — start fresh
     const splits = DB.getSplits();
     if (splits.length > 0) {
       this.selectedSplitId = splits[0].id;
