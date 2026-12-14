@@ -1543,10 +1543,15 @@ const App = {
     );
 
     this._splitPickerDayIdx = dayIdx;
-    // Start on the day's single group (if exactly one is chosen), otherwise show all.
-    this._splitPickerMuscle = muscles.length === 1 ? muscles[0] : '';
+    // Default the picker to the groups chosen for this day. '__day__' means
+    // "all groups selected for the day", '' means every exercise.
+    this._splitPickerMuscle = muscles.length > 0 ? '__day__' : '';
 
-    const chips = `<span class="muscle-chip ${this._splitPickerMuscle === '' ? 'active' : ''}" onclick="App.filterSplitExercisePicker('')">Усі</span>` +
+    const dayChip = muscles.length > 0
+      ? `<span class="muscle-chip ${this._splitPickerMuscle === '__day__' ? 'active' : ''}" onclick="App.filterSplitExercisePicker('__day__')">Обрані</span>`
+      : '';
+    const chips = dayChip +
+      `<span class="muscle-chip ${this._splitPickerMuscle === '' ? 'active' : ''}" onclick="App.filterSplitExercisePicker('')">Усі</span>` +
       MUSCLE_GROUPS.map(g =>
         `<span class="muscle-chip ${g === this._splitPickerMuscle ? 'active' : ''}" onclick="App.filterSplitExercisePicker('${g}')">${g}</span>`
       ).join('');
@@ -1573,7 +1578,10 @@ const App = {
     this._splitPickerMuscle = muscle || '';
     document.querySelectorAll('#split-picker-filter .muscle-chip').forEach(chip => {
       const label = chip.textContent.trim();
-      const active = muscle === '' ? label === 'Усі' : label === muscle;
+      let active = false;
+      if (this._splitPickerMuscle === '') active = label === 'Усі';
+      else if (this._splitPickerMuscle === '__day__') active = label === 'Обрані';
+      else active = label === this._splitPickerMuscle;
       chip.classList.toggle('active', active);
     });
     this.renderSplitExerciseSearch(this._splitPickerDayIdx);
@@ -1584,9 +1592,15 @@ const App = {
     if (!day) return;
     const query = (document.getElementById('split-ex-search')?.value || '').toLowerCase().trim();
     const muscle = this._splitPickerMuscle || '';
+    const dayMuscles = this.normalizeMuscles(day.muscles || []);
 
     let pool = DB.getExercises();
-    if (muscle) pool = pool.filter(e => e.muscleGroup === muscle);
+    if (muscle === '__day__') {
+      // Show exercises from every group selected for this day.
+      if (dayMuscles.length > 0) pool = pool.filter(e => dayMuscles.includes(e.muscleGroup));
+    } else if (muscle) {
+      pool = pool.filter(e => e.muscleGroup === muscle);
+    }
     if (query) pool = pool.filter(e => e.name.toLowerCase().includes(query));
 
     const list = document.getElementById('split-ex-list');
