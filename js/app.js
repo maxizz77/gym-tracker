@@ -1478,7 +1478,7 @@ const App = {
           <div class="form-row" style="margin-bottom:8px;">
             <div class="form-col" style="flex:0 0 70px;">
               <label>День</label>
-              <input type="text" class="input" value="${d.name}" onchange="App.editingSplit.days[${idx}].name = this.value" style="text-align:center;">
+              <input type="text" class="input" value="${d.name}" data-day-name-idx="${idx}" oninput="App.editingSplit.days[${idx}].name = this.value" style="text-align:center;">
             </div>
             <div class="form-col">
               <label>Вправи${(d.exerciseIds || []).length ? ' · ' + d.exerciseIds.length : ''}</label>
@@ -1503,7 +1503,7 @@ const App = {
       <div class="drag-hint">Групи м'язів лише фільтрують список — вправи додаються вручну</div>
       <div class="form-col mb-16">
         <label>Назва спліту</label>
-        <input type="text" class="input" id="split-edit-name" value="${split.name}">
+        <input type="text" class="input" id="split-edit-name" value="${split.name}" oninput="App.editingSplit.name = this.value">
       </div>
       <div id="split-days-editor">${renderDays()}</div>
       <button class="btn btn-outline btn-block mb-16" onclick="App.addSplitDay()">+ Додати день</button>
@@ -1531,6 +1531,10 @@ const App = {
   },
 
   openAddExerciseToSplit(dayIdx) {
+    // Keep whatever the user typed in the split/day name fields before the
+    // modal content is replaced by the exercise picker.
+    this.syncEditingSplitForm();
+
     const day = this.editingSplit.days[dayIdx];
     const muscles = this.normalizeMuscles(
       (day.muscles && day.muscles.length > 0)
@@ -1896,7 +1900,7 @@ const App = {
           <div class="form-row" style="margin-bottom:8px;">
             <div class="form-col" style="flex:0 0 70px;">
               <label>День</label>
-              <input type="text" class="input" value="${d.name}" onchange="App.editingSplit.days[${idx}].name = this.value" style="text-align:center;">
+              <input type="text" class="input" value="${d.name}" data-day-name-idx="${idx}" oninput="App.editingSplit.days[${idx}].name = this.value" style="text-align:center;">
             </div>
             <div class="form-col">
               <label>Вправи${(d.exerciseIds || []).length ? ' · ' + d.exerciseIds.length : ''}</label>
@@ -1939,8 +1943,21 @@ const App = {
     this.refreshSplitEditorDays();
   },
 
+  // Copy name fields from the editor DOM into editingSplit. The editor markup is
+  // replaced when the exercise picker opens, so this must happen before that.
+  syncEditingSplitForm() {
+    if (!this.editingSplit) return;
+    const nameEl = document.getElementById('split-edit-name');
+    if (nameEl) this.editingSplit.name = nameEl.value;
+    document.querySelectorAll('#split-days-editor [data-day-name-idx]').forEach(el => {
+      const idx = parseInt(el.getAttribute('data-day-name-idx'), 10);
+      if (this.editingSplit.days[idx]) this.editingSplit.days[idx].name = el.value;
+    });
+  },
+
   saveSplit() {
-    this.editingSplit.name = document.getElementById('split-edit-name').value.trim() || 'Без назви';
+    this.syncEditingSplitForm();
+    this.editingSplit.name = (this.editingSplit.name || '').trim() || 'Без назви';
     const splits = DB.getSplits();
     const idx = splits.findIndex(s => s.id === this.editingSplit.id);
     if (idx >= 0) {
