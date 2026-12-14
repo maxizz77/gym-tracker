@@ -1732,6 +1732,22 @@ body.dragging-active * {
   object-fit: cover;
 }
 
+.exa-canvas {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.exa-plate[data-ready="1"] .exa-canvas {
+  opacity: 1;
+}
+
+.exa-plate[data-ready="1"] .exa-f1,
+.exa-plate[data-ready="1"] .exa-f2 {
+  animation: none;
+  opacity: 0;
+}
+
 .technique-hint-row .exa-plate {
   width: 104px;
   height: 138px;
@@ -1772,6 +1788,7 @@ body.dragging-active * {
 @media (prefers-reduced-motion: reduce) {
   .exa-f1 { animation: none; }
   .exa-f2 { animation: none; opacity: 0; }
+  .exa-canvas { display: none; }
 }
 
 .ex-anim-label {

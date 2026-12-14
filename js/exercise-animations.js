@@ -158,17 +158,54 @@ const EXA_GROUP = {
   'Ноги': 'barbell-squat',
 };
 
+// 60 fps layered WebGL morph configs for upgraded exercises.
+const EXA_MORPH = {
+  'bench-press': {
+    bgWeight(u, v) {
+      // Softly blend between upper-clean F2 and lower-clean F1 so rack/body stay 100% rigid
+      const splitV = 0.50 - 0.24 * u;
+      let w2 = Math.max(0, Math.min(1, (splitV + 0.025 - v) / 0.05));
+      if (u > 0.55 && u < 0.65 && v < 0.43) w2 = Math.max(w2, Math.min(1, (0.43 - v) / 0.035));
+      if (u > 0.28 && u < 0.37 && v < 0.47) w2 = Math.max(w2, Math.min(1, (0.47 - v) / 0.035));
+      return w2;
+    },
+    solidSky: (u, v) => (u > 0.67 && v < 0.43),
+    lockRack: (u, v) => (u > 0.16 && u < 0.22 && v > 0.23 && v < 0.66) || (u > 0.56 && u < 0.60 && v > 0.13 && v < 0.39),
+    suppressChestNoise: (u, v) => (u > 0.41 && u < 0.55 && v > 0.45 && v < 0.56),
+    landmarks: [
+      { p1: [0.36, 0.45], p2: [0.36, 0.45], r: 0.05 },
+      { p1: [0.56, 0.41], p2: [0.56, 0.41], r: 0.05 },
+      { p1: [0.46, 0.49], p2: [0.46, 0.49], r: 0.07 },
+      { p1: [0.43, 0.42], p2: [0.43, 0.42], r: 0.06 },
+      { p1: [0.06, 0.43], p2: [0.06, 0.58], r: 0.13 },
+      { p1: [0.21, 0.39], p2: [0.24, 0.53], r: 0.13 },
+      { p1: [0.33, 0.35], p2: [0.35, 0.49], r: 0.11 },
+      { p1: [0.48, 0.30], p2: [0.50, 0.44], r: 0.11 },
+      { p1: [0.62, 0.26], p2: [0.64, 0.40], r: 0.11 },
+      { p1: [0.74, 0.23], p2: [0.77, 0.36], r: 0.13 },
+      { p1: [0.84, 0.20], p2: [0.86, 0.33], r: 0.13 },
+      { p1: [0.34, 0.46], p2: [0.36, 0.59], r: 0.09 },
+      { p1: [0.61, 0.36], p2: [0.66, 0.48], r: 0.09 },
+    ],
+  },
+};
+
 const ExerciseAnimation = {
   render(exercise) {
     const key = this.sceneFor(exercise);
     const label = EXA_LABELS[key] || 'Вправа';
     const isRealistic = EXA_REALISTIC.has(key);
+    const hasMorph = Boolean(EXA_MORPH[key]);
     const ext = isRealistic ? 'jpg' : 'png';
     const plateClass = isRealistic ? 'exa-plate exa-plate-dark' : 'exa-plate';
-    return `<div class="ex-anim" data-scene="${key}">
+    const canvasHtml = hasMorph
+      ? `<canvas class="exa-frame exa-canvas" width="360" height="480" aria-hidden="true"></canvas>`
+      : '';
+    return `<div class="ex-anim" data-scene="${key}"${hasMorph ? ' data-morph="1"' : ''}>
       <div class="${plateClass}">
         <img class="exa-frame exa-f1" src="${EXA_IMG_BASE}${key}-1.${ext}" alt="${label}" loading="lazy" decoding="async">
         <img class="exa-frame exa-f2" src="${EXA_IMG_BASE}${key}-2.${ext}" alt="" aria-hidden="true" loading="lazy" decoding="async">
+        ${canvasHtml}
       </div>
       <div class="ex-anim-label">${label}</div>
     </div>`;
@@ -189,3 +226,350 @@ const ExerciseAnimation = {
     return EXA_GROUP[ex && ex.muscleGroup] || 'bench-press';
   },
 };
+
+// === SHARED 60 FPS WEBGL LAYERED MORPH ENGINE ===
+// Uses 1 offscreen WebGL context across the entire app and blits only to
+// visible cards so mobile browsers never hit WebGL context limits.
+(function initExaMorphEngine() {
+  if (typeof window === 'undefined' || !window.IntersectionObserver) return;
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion) return;
+
+  const W = 360, H = 480, COLS = 44, ROWS = 58;
+  let gl = null, glCanvas = null, prog = null, loc = null;
+  let uvBuf = null, quadUV = null, quadZero = null, quadIdx = null, idxBuf = null, idxLen = 0;
+  let fbo = null, fboTex = null;
+  const sceneCache = new Map();
+  const visibleTargets = new Set();
+  let rafId = 0;
+
+  function initGL() {
+    if (gl !== null) return Boolean(gl);
+    glCanvas = document.createElement('canvas');
+    glCanvas.width = W;
+    glCanvas.height = H;
+    gl = glCanvas.getContext('webgl', { alpha: false, antialias: true, preserveDrawingBuffer: true });
+    if (!gl) { gl = false; return false; }
+
+    const vs = `
+      attribute vec2 aUV;
+      attribute vec2 aDisp;
+      uniform float uScale;
+      uniform float uFlipTexY;
+      varying vec2 vUV;
+      void main() {
+        vec2 p = aUV + aDisp * uScale;
+        vUV = vec2(aUV.x, uFlipTexY > 0.5 ? 1.0 - aUV.y : aUV.y);
+        gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
+      }`;
+    const fs = `
+      precision mediump float;
+      varying vec2 vUV;
+      uniform sampler2D uTex;
+      uniform float uWeight;
+      uniform int uPremulOut;
+      void main() {
+        vec4 c = texture2D(uTex, vUV);
+        if (uPremulOut == 1) {
+          float a = c.a * uWeight;
+          gl_FragColor = vec4(c.rgb * a, a);
+        } else {
+          gl_FragColor = vec4(c.rgb, c.a * uWeight);
+        }
+      }`;
+
+    const compile = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return s;
+    };
+    prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+
+    loc = {
+      aUV: gl.getAttribLocation(prog, 'aUV'),
+      aDisp: gl.getAttribLocation(prog, 'aDisp'),
+      uScale: gl.getUniformLocation(prog, 'uScale'),
+      uFlipTexY: gl.getUniformLocation(prog, 'uFlipTexY'),
+      uWeight: gl.getUniformLocation(prog, 'uWeight'),
+      uPremulOut: gl.getUniformLocation(prog, 'uPremulOut'),
+      uTex: gl.getUniformLocation(prog, 'uTex'),
+    };
+
+    const uvs = [], idx = [];
+    for (let r = 0; r <= ROWS; r++) {
+      for (let c = 0; c <= COLS; c++) uvs.push(c / COLS, r / ROWS);
+    }
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const i0 = r * (COLS + 1) + c, i1 = i0 + 1, i2 = i0 + COLS + 1, i3 = i2 + 1;
+        idx.push(i0, i2, i1, i1, i2, i3);
+      }
+    }
+    idxLen = idx.length;
+
+    const makeBuf = (data, target = gl.ARRAY_BUFFER) => {
+      const b = gl.createBuffer();
+      gl.bindBuffer(target, b);
+      gl.bufferData(target, data, gl.STATIC_DRAW);
+      return b;
+    };
+    uvBuf = makeBuf(new Float32Array(uvs));
+    uvBuf._raw = new Float32Array(uvs);
+    idxBuf = makeBuf(new Uint16Array(idx), gl.ELEMENT_ARRAY_BUFFER);
+    quadUV = makeBuf(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
+    quadZero = makeBuf(new Float32Array([0, 0, 0, 0, 0, 0, 0, 0]));
+    quadIdx = makeBuf(new Uint16Array([0, 2, 1, 1, 2, 3]), gl.ELEMENT_ARRAY_BUFFER);
+
+    fboTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, fboTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+
+    fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fboTex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return true;
+  }
+
+  function buildField(uvArr, landmarks, isForward) {
+    const n = uvArr.length / 2;
+    const disp = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      const u = uvArr[i * 2], v = uvArr[i * 2 + 1];
+      let wSum = 0.02, dxSum = 0, dySum = 0;
+      for (const lm of landmarks) {
+        const ref = isForward ? lm.p1 : lm.p2;
+        const du = u - ref[0], dv = v - ref[1];
+        const w = Math.exp(-(du * du + dv * dv) / (2 * lm.r * lm.r));
+        wSum += w;
+        dxSum += w * (lm.p2[0] - lm.p1[0]);
+        dySum += w * (lm.p2[1] - lm.p1[1]);
+      }
+      disp[i * 2] = dxSum / wSum;
+      disp[i * 2 + 1] = dySum / wSum;
+    }
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, disp, gl.STATIC_DRAW);
+    return b;
+  }
+
+  function blurAlpha(alpha, w, h) {
+    const out = new Uint8ClampedArray(alpha.length);
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        out[i] = (
+          alpha[i - w - 1] + alpha[i - w] + alpha[i - w + 1] +
+          alpha[i - 1] + alpha[i] * 2 + alpha[i + 1] +
+          alpha[i + w - 1] + alpha[i + w] + alpha[i + w + 1]
+        ) / 10;
+      }
+    }
+    return out;
+  }
+
+  function makeTex(imageData) {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, imageData);
+    return t;
+  }
+
+  function loadScene(key) {
+    if (sceneCache.has(key)) return sceneCache.get(key);
+    const cfg = EXA_MORPH[key];
+    if (!cfg || !initGL()) return null;
+
+    const entry = { ready: false };
+    sceneCache.set(key, entry);
+
+    const ext = EXA_REALISTIC.has(key) ? 'jpg' : 'png';
+    const im1 = new Image(), im2 = new Image();
+    let count = 0;
+    const onLoad = () => {
+      if (++count < 2) return;
+      const tmp = document.createElement('canvas');
+      tmp.width = W; tmp.height = H;
+      const ctx = tmp.getContext('2d');
+      ctx.drawImage(im1, 0, 0, W, H);
+      const p1 = ctx.getImageData(0, 0, W, H).data;
+      ctx.drawImage(im2, 0, 0, W, H);
+      const p2 = ctx.getImageData(0, 0, W, H).data;
+
+      const bg = ctx.createImageData(W, H);
+      const fg1 = ctx.createImageData(W, H);
+      const fg2 = ctx.createImageData(W, H);
+      const pb = bg.data, pf1 = fg1.data, pf2 = fg2.data;
+      const rawA1 = new Uint8ClampedArray(W * H);
+      const rawA2 = new Uint8ClampedArray(W * H);
+
+      for (let y = 0; y < H; y++) {
+        const v = y / H;
+        for (let x = 0; x < W; x++) {
+          const u = x / W;
+          const pIdx = y * W + x;
+          const i = pIdx * 4;
+
+          let br, bgc, bb;
+          if (cfg.solidSky && cfg.solidSky(u, v)) {
+            br = 24; bgc = 24; bb = 27;
+          } else {
+            const w2 = cfg.bgWeight(u, v);
+            br = p1[i] * (1 - w2) + p2[i] * w2;
+            bgc = p1[i + 1] * (1 - w2) + p2[i + 1] * w2;
+            bb = p1[i + 2] * (1 - w2) + p2[i + 2] * w2;
+          }
+          pb[i] = br; pb[i + 1] = bgc; pb[i + 2] = bb; pb[i + 3] = 255;
+
+          const d1 = Math.abs(p1[i] - br) + Math.abs(p1[i + 1] - bgc) + Math.abs(p1[i + 2] - bb);
+          const d2 = Math.abs(p2[i] - br) + Math.abs(p2[i + 1] - bgc) + Math.abs(p2[i + 2] - bb);
+          let a1 = Math.max(0, Math.min(255, (d1 - 22) * 5));
+          let a2 = Math.max(0, Math.min(255, (d2 - 22) * 5));
+          if (cfg.lockRack && cfg.lockRack(u, v) && d2 < 90) a2 = 0;
+          if (cfg.suppressChestNoise && cfg.suppressChestNoise(u, v) && d2 < 58) a2 = 0;
+
+          rawA1[pIdx] = a1;
+          rawA2[pIdx] = a2;
+          pf1[i] = p1[i]; pf1[i + 1] = p1[i + 1]; pf1[i + 2] = p1[i + 2];
+          pf2[i] = p2[i]; pf2[i + 1] = p2[i + 1]; pf2[i + 2] = p2[i + 2];
+        }
+      }
+
+      const smA1 = blurAlpha(rawA1, W, H);
+      const smA2 = blurAlpha(rawA2, W, H);
+      for (let pIdx = 0; pIdx < W * H; pIdx++) {
+        pf1[pIdx * 4 + 3] = smA1[pIdx];
+        pf2[pIdx * 4 + 3] = smA2[pIdx];
+      }
+
+      entry.texBG = makeTex(bg);
+      entry.texFG1 = makeTex(fg1);
+      entry.texFG2 = makeTex(fg2);
+      entry.dispFwd = buildField(uvBuf._raw, cfg.landmarks, true);
+      entry.dispBwd = buildField(uvBuf._raw, cfg.landmarks, false);
+      entry.ready = true;
+      ensureLoop();
+    };
+    im1.onload = onLoad;
+    im2.onload = onLoad;
+    im1.src = `${EXA_IMG_BASE}${key}-1.${ext}`;
+    im2.src = `${EXA_IMG_BASE}${key}-2.${ext}`;
+    return entry;
+  }
+
+  function drawMesh(tex, uBuf, dBuf, iBuf, count, scale, weight, premulOut, flipY) {
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.bindBuffer(gl.ARRAY_BUFFER, uBuf);
+    gl.vertexAttribPointer(loc.aUV, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(loc.aUV);
+    gl.bindBuffer(gl.ARRAY_BUFFER, dBuf);
+    gl.vertexAttribPointer(loc.aDisp, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(loc.aDisp);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iBuf);
+    gl.uniform1f(loc.uScale, scale);
+    gl.uniform1f(loc.uFlipTexY, flipY);
+    gl.uniform1f(loc.uWeight, weight);
+    gl.uniform1i(loc.uPremulOut, premulOut);
+    gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+  }
+
+  function tick(now) {
+    rafId = 0;
+    const active = [];
+    for (const canvas of visibleTargets) {
+      if (!canvas.isConnected) { visibleTargets.delete(canvas); continue; }
+      if (canvas.offsetWidth > 0 && canvas.offsetHeight > 0) active.push(canvas);
+    }
+    if (active.length === 0) return;
+
+    const cyc = ((now / 1000) % 3.0) / 3.0;
+    const raw = 0.5 - 0.5 * Math.cos(cyc * Math.PI * 2);
+    const t = raw * raw * (3 - 2 * raw);
+
+    let drewAny = false;
+    const renderedKeys = new Map();
+    for (const target of active) {
+      const key = target.closest('.ex-anim').dataset.scene;
+      const sc = loadScene(key);
+      if (!sc || !sc.ready) continue;
+
+      if (!renderedKeys.has(key)) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.viewport(0, 0, W, H);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE);
+        drawMesh(sc.texFG1, uvBuf, sc.dispFwd, idxBuf, idxLen, t, 1.0 - t, 1, 0.0);
+        drawMesh(sc.texFG2, uvBuf, sc.dispBwd, idxBuf, idxLen, -(1.0 - t), t, 1, 0.0);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, W, H);
+        gl.disable(gl.BLEND);
+        drawMesh(sc.texBG, quadUV, quadZero, quadIdx, 6, 0.0, 1.0, 0, 0.0);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        drawMesh(fboTex, quadUV, quadZero, quadIdx, 6, 0.0, 1.0, 0, 1.0);
+        renderedKeys.set(key, true);
+      }
+
+      const ctx = target.getContext('2d');
+      ctx.drawImage(glCanvas, 0, 0, W, H);
+      const plate = target.parentElement;
+      if (plate && plate.dataset.ready !== '1') plate.dataset.ready = '1';
+      drewAny = true;
+    }
+
+    if (drewAny || visibleTargets.size > 0) {
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function ensureLoop() {
+    if (!rafId && visibleTargets.size > 0) rafId = requestAnimationFrame(tick);
+  }
+
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (e.isIntersecting) {
+        visibleTargets.add(e.target);
+        const anim = e.target.closest('.ex-anim');
+        if (anim) loadScene(anim.dataset.scene);
+      } else {
+        visibleTargets.delete(e.target);
+      }
+    }
+    ensureLoop();
+  }, { threshold: 0.05 });
+
+  function scan() {
+    document.querySelectorAll('.ex-anim[data-morph="1"] .exa-canvas').forEach((c) => {
+      if (!c.dataset.observed) {
+        c.dataset.observed = '1';
+        io.observe(c);
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', scan);
+  } else {
+    scan();
+  }
+  const mo = new MutationObserver(scan);
+  mo.observe(document.documentElement, { childList: true, subtree: true });
+})();
