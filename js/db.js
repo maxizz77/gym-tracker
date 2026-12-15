@@ -4,7 +4,7 @@
 const DB = {
   // Current shape of the stored data. Bump when stored records change shape
   // and add a migration step below.
-  SCHEMA_VERSION: 2,
+  SCHEMA_VERSION: 3,
 
   // Keys
   KEYS: {
@@ -31,6 +31,10 @@ const DB = {
       if (workouts !== null && !Array.isArray(workouts)) this.saveWorkouts([]);
       const exercises = this.get(this.KEYS.EXERCISES, null);
       if (exercises !== null && !Array.isArray(exercises)) this.saveExercises([]);
+    },
+    3() {
+      // v3 adds an optional warmup flag on sets. Sets without it are
+      // working sets, so legacy records need no rewriting.
     },
   },
 
@@ -283,10 +287,13 @@ const DB = {
         (exerciseId && e.exerciseId === exerciseId)
       );
       if (ex && ex.sets && ex.sets.length > 0) {
-        const setsStr = ex.sets.map(s => `${s.weight}×${s.reps}`).join('/');
+        // Warm-up sets are not part of the last working performance.
+        const workSets = ex.sets.filter(s => !s.warmup);
+        const shown = workSets.length > 0 ? workSets : ex.sets;
+        const setsStr = shown.map(s => `${s.weight}×${s.reps}`).join('/');
         return {
           date: w.date,
-          sets: ex.sets,
+          sets: shown,
           setsStr: setsStr,
         };
       }
@@ -311,6 +318,7 @@ const DB = {
       rir: str(raw.rir),
       note: str(raw.note),
       done: raw.done === true,
+      warmup: raw.warmup === true,
     };
     // Legacy sets had no done flag — weight + reps meant "done".
     if (typeof raw.done !== 'boolean' && set.weight && set.reps) set.done = true;

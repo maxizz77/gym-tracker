@@ -856,11 +856,17 @@ const App = {
          </div>`
       : '';
 
-    const doneSets = ex.sets.filter(s => this.isSetDone(s)).length;
-    const totalSets = ex.sets.length;
-    const setsLabel = doneSets > 0
-      ? ` · ${doneSets}/${totalSets} підх.`
-      : (totalSets > 1 ? ` · ${totalSets} підх.` : '');
+    const workSets = ex.sets.filter(s => !s.warmup);
+    const doneSets = workSets.filter(s => this.isSetDone(s)).length;
+    const totalSets = workSets.length;
+    const warmCount = ex.sets.length - totalSets;
+    let setsLabel = '';
+    if (totalSets > 0) {
+      setsLabel = doneSets > 0
+        ? ` · ${doneSets}/${totalSets} підх.`
+        : (totalSets > 1 ? ` · ${totalSets} підх.` : '');
+    }
+    if (warmCount > 0) setsLabel += ` · ${warmCount} розм.`;
 
     div.innerHTML = `
       <div class="exercise-entry-header">
@@ -884,7 +890,7 @@ const App = {
       </div>
       <div class="exercise-body" id="body-${ex.id}" style="${ex.completed ? 'display:none;' : ''}">
         <div class="sets-header">
-          <span>#</span>
+          <span title="W — розминковий підхід (натисніть на номер, щоб перемкнути тип)">#</span>
           <span>Вага / Повтори</span>
           <span>RIR</span>
           <span></span>
@@ -963,9 +969,11 @@ const App = {
     const wrapper = document.createElement('div');
     const isDone = this.isSetDone(set);
     const hasValues = !!(set.weight || set.reps);
+    const isWarmup = set.warmup === true;
+    const workNum = ex.sets.slice(0, setIdx + 1).filter(s => !s.warmup).length;
     wrapper.innerHTML = `
-      <div class="set-row-compact ${isDone ? 'set-done' : ''}">
-        <div class="set-num-compact">${setIdx + 1}</div>
+      <div class="set-row-compact ${isDone ? 'set-done' : ''} ${isWarmup ? 'warmup' : ''}">
+        <button type="button" class="set-num-compact set-type-btn ${isWarmup ? 'is-warmup' : ''}" onclick="App.toggleSetType(${exIndex}, ${setIdx})" title="${isWarmup ? 'Розминковий підхід. Натисніть, щоб зробити робочим' : 'Робочий підхід. Натисніть, щоб зробити розминковим'}">${isWarmup ? 'W' : workNum}</button>
         <div class="set-steppers">
           <div class="stepper-compact">
             <button type="button" class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'weight', -2.5)">−</button>
@@ -1005,6 +1013,19 @@ const App = {
     if (!set) return false;
     if (typeof set.done === 'boolean') return set.done;
     return !!(set.weight && set.reps);
+  },
+
+  // Tap the set number to switch between a working set and a warm-up set.
+  // Warm-ups never count toward progress, records or volume.
+  toggleSetType(exIndex, setIdx) {
+    const ex = this.currentWorkout.exercises[exIndex];
+    if (!ex) return;
+    const set = ex.sets[setIdx];
+    if (!set) return;
+    set.warmup = set.warmup !== true;
+    this.renderSets(ex, exIndex);
+    this.updateProgress();
+    this.saveUserEdit();
   },
 
   toggleSetDone(exIndex, setIdx) {
@@ -1079,9 +1100,9 @@ const App = {
     // Prefill from the last filled set in this workout, if any
     const lastSet = [...ex.sets].reverse().find(s => s.weight || s.reps);
     if (lastSet) {
-      ex.sets.push({ weight: lastSet.weight, reps: lastSet.reps, rir: lastSet.rir, note: '', done: false });
+      ex.sets.push({ weight: lastSet.weight, reps: lastSet.reps, rir: lastSet.rir, note: '', done: false, warmup: lastSet.warmup === true });
     } else {
-      ex.sets.push({ weight: '', reps: '', rir: '', note: '', done: false });
+      ex.sets.push({ weight: '', reps: '', rir: '', note: '', done: false, warmup: false });
     }
     this.renderSets(ex, exIndex);
     this.updateProgress();
@@ -1363,7 +1384,7 @@ const App = {
     let done = 0;
     list.forEach(ex => {
       if (!ex) return;
-      if (ex.completed || (Array.isArray(ex.sets) && ex.sets.some(s => this.isSetDone(s)))) done++;
+      if (ex.completed || (Array.isArray(ex.sets) && ex.sets.some(s => !s.warmup && this.isSetDone(s)))) done++;
     });
     const pct = total > 0 ? (done / total) * 100 : 0;
     document.getElementById('progress-fill').style.width = pct + '%';
@@ -1471,7 +1492,7 @@ const App = {
     const workouts = DB.getWorkouts();
     this.currentWorkout.exercises.forEach(ex => {
       ex.sets.forEach(set => {
-        if (!set.weight || !set.reps) return;
+        if (!set.weight || !set.reps || set.warmup) return;
         const current1RM = calc1RM(parseFloat(set.weight), parseInt(set.reps));
         let max1RM = 0;
         workouts.slice(0, -1).forEach(w => {
@@ -1479,7 +1500,7 @@ const App = {
           const prevEx = w.exercises.find(e => e.name === ex.name);
           if (prevEx && prevEx.sets) {
             prevEx.sets.forEach(s => {
-              if (s.weight && s.reps) {
+              if (!s.warmup && s.weight && s.reps) {
                 const rm = calc1RM(parseFloat(s.weight), parseInt(s.reps));
                 if (rm > max1RM) max1RM = rm;
               }
@@ -2317,7 +2338,7 @@ const App = {
       if (ex && ex.sets) {
         let best1RM = 0, bestSet = null;
         ex.sets.forEach(s => {
-          if (s.weight && s.reps) {
+          if (!s.warmup && s.weight && s.reps) {
             const rm = calc1RM(parseFloat(s.weight), parseInt(s.reps));
             if (rm > best1RM) {
               best1RM = rm;
@@ -2478,7 +2499,7 @@ const App = {
   renderArchiveSummary() {
     const workouts = DB.getWorkouts();
     const total = workouts.length;
-    const totalSets = workouts.reduce((acc, w) => acc + (w.exercises ? w.exercises.reduce((a, e) => a + (e.sets ? e.sets.length : 0), 0) : 0), 0);
+    const totalSets = workouts.reduce((acc, w) => acc + (w.exercises ? w.exercises.reduce((a, e) => a + (e.sets ? e.sets.filter(s => !s.warmup).length : 0), 0) : 0), 0);
     const uniqueExercises = new Set();
     workouts.forEach(w => {
       if (w.exercises) w.exercises.forEach(e => uniqueExercises.add(e.name));
@@ -2609,11 +2630,12 @@ const App = {
     const exCount = w.exercises ? w.exercises.length : 0;
     const exWord = this.pluralize(exCount, 'вправа', 'вправи', 'вправ');
     const setsHtml = w.exercises ? w.exercises.map(e => {
-      const setsStr = e.sets.map(s => `${s.weight}×${s.reps}${s.rir ? ` @${s.rir}` : ''}`).join(' / ');
+      const setsStr = e.sets.map(s => `${s.warmup ? 'W ' : ''}${s.weight}×${s.reps}${s.rir ? ` @${s.rir}` : ''}`).join(' / ');
       const notes = e.sets.filter(s => s.note).map(s => `<div class="archive-note">${s.note}</div>`).join('');
-      const doneCount = e.sets.filter(s => this.isSetDone(s)).length;
+      const workTotal = e.sets.filter(s => !s.warmup).length;
+      const doneCount = e.sets.filter(s => !s.warmup && this.isSetDone(s)).length;
       const doneBadge = doneCount > 0
-        ? `<span class="archive-done-badge">✓ ${doneCount} з ${e.sets.length}</span>`
+        ? `<span class="archive-done-badge">✓ ${doneCount} з ${workTotal}</span>`
         : '';
       return `
         <div class="archive-exercise-block">
@@ -2841,12 +2863,12 @@ const App = {
 
     document.getElementById('btn-export-csv').addEventListener('click', () => {
       const workouts = DB.getWorkouts();
-      let csv = 'Date,Split,Day,Exercise,Set,Weight,Reps,RIR,Note\n';
+      let csv = 'Date,Split,Day,Exercise,Set,Weight,Reps,RIR,Note,Type\n';
       workouts.forEach(w => {
         if (!w.exercises) return;
         w.exercises.forEach(ex => {
           ex.sets.forEach((s, i) => {
-            csv += `"${w.date}","${w.splitName || ''}","${w.splitDay || ''}","${ex.name}",${i + 1},${s.weight || ''},${s.reps || ''},${s.rir || ''},"${(s.note || '').replace(/"/g, '""')}"\n`;
+            csv += `"${w.date}","${w.splitName || ''}","${w.splitDay || ''}","${ex.name}",${i + 1},${s.weight || ''},${s.reps || ''},${s.rir || ''},"${(s.note || '').replace(/"/g, '""')}",${s.warmup ? '"warmup"' : '"workup"'}\n`;
           });
         });
       });
@@ -2994,7 +3016,7 @@ const App = {
     lines.forEach(line => {
       const vals = parseLine(line);
       if (vals.length < 5) { skipped++; return; }
-      const [date, splitName, splitDay, exName, , weight, reps, rir, note] = vals.map(v => String(v).trim());
+      const [date, splitName, splitDay, exName, , weight, reps, rir, note, type] = vals.map(v => String(v).trim());
       if (!DB.isISODate(date) || !exName) { skipped++; return; }
 
       const key = `${date}|${splitName}|${splitDay}`;
@@ -3008,7 +3030,7 @@ const App = {
         ex = { id: uid(), exerciseId: null, name: exName, muscleGroup: '', sets: [] };
         w.exercises.push(ex);
       }
-      ex.sets.push({ weight: weight || '', reps: reps || '', rir: rir || '', note: note || '', done: false });
+      ex.sets.push({ weight: weight || '', reps: reps || '', rir: rir || '', note: note || '', done: false, warmup: type === 'warmup' });
     });
 
     if (byWorkout.size === 0) {
