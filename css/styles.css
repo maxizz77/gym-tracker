@@ -2876,3 +2876,18 @@ body.dragging-active * {
   opacity: 1;
   transform: translateY(0);
 }
+/* === MOBILE TAP STABILITY (SET STEPPERS) === */
+/* Buttons must react instantly and never turn a quick series of taps into
+   a double-tap zoom or a scroll gesture while the row is being updated. */
+.stepper-btn-compact,
+.set-check-btn,
+.set-delete-btn,
+.set-action-btn-compact {
+  touch-action: manipulation;
+}
+
+/* Stop Chrome's scroll anchoring from shifting the page when the workout
+   list is re-rendered (e.g. after adding or deleting a set). */
+#train-exercises {
+  overflow-anchor: none;
+}

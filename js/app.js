@@ -963,17 +963,17 @@ const App = {
         <div class="set-num-compact">${setIdx + 1}</div>
         <div class="set-steppers">
           <div class="stepper-compact">
-            <button class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'weight', -2.5)">−</button>
+            <button type="button" class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'weight', -2.5)">−</button>
             <input type="text" class="stepper-input-compact" value="${set.weight}" placeholder="0" inputmode="decimal"
               oninput="App.updateSetField(${exIndex}, ${setIdx}, 'weight', this.value)">
-            <button class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'weight', 2.5)">+</button>
+            <button type="button" class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'weight', 2.5)">+</button>
             <span class="stepper-unit">кг</span>
           </div>
           <div class="stepper-compact">
-            <button class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'reps', -1)">−</button>
+            <button type="button" class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'reps', -1)">−</button>
             <input type="text" class="stepper-input-compact" value="${set.reps}" placeholder="0" inputmode="numeric"
               oninput="App.updateSetField(${exIndex}, ${setIdx}, 'reps', this.value)">
-            <button class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'reps', 1)">+</button>
+            <button type="button" class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'reps', 1)">+</button>
             <span class="stepper-unit">×</span>
           </div>
         </div>
@@ -986,8 +986,8 @@ const App = {
           <option value="4" ${set.rir === '4' ? 'selected' : ''}>4</option>
         </select>
         <div class="set-actions-compact">
-          <button class="set-check-btn ${isDone ? 'checked' : ''}" onclick="App.toggleSetDone(${exIndex}, ${setIdx})" title="Виконано">✓</button>
-          <button class="set-delete-btn" onclick="App.deleteSet(${exIndex}, ${setIdx})" title="Видалити підхід">✕</button>
+          <button type="button" class="set-check-btn ${isDone ? 'checked' : ''}" onclick="App.toggleSetDone(${exIndex}, ${setIdx})" title="Виконано">✓</button>
+          <button type="button" class="set-delete-btn" onclick="App.deleteSet(${exIndex}, ${setIdx})" title="Видалити підхід">✕</button>
         </div>
       </div>
     `;
@@ -1011,9 +1011,14 @@ const App = {
     const wasDone = this.isSetDone(set);
     set.done = !wasDone;
 
-    // Weight/reps are never touched by the checkbox — it only marks the set as done.
-
-    this.renderSets(ex, exIndex);
+    // Update the row in place instead of re-rendering the whole list:
+    // rebuilding DOM under a finger makes mobile browsers jump the scroll.
+    const row = this.setRowElement(ex, setIdx);
+    if (row) {
+      row.classList.toggle('set-done', set.done);
+      const btn = row.querySelector('.set-check-btn');
+      if (btn) btn.classList.toggle('checked', set.done);
+    }
     this.updateProgress();
     this.saveUserEdit();
   },
@@ -1026,6 +1031,14 @@ const App = {
     this.saveUserEdit();
   },
 
+  // The DOM row for a set, used to update values without a full re-render.
+  setRowElement(ex, setIdx) {
+    if (!ex || ex.id == null) return null;
+    const container = document.getElementById(`sets-${ex.id}`);
+    if (!container) return null;
+    return container.querySelectorAll('.set-row-compact')[setIdx] || null;
+  },
+
   stepperChange(exIndex, setIdx, field, delta) {
     const ex = this.currentWorkout.exercises[exIndex];
     if (!ex) return;
@@ -1035,7 +1048,13 @@ const App = {
     val += delta;
     if (val < 0) val = 0;
     set[field] = field === 'weight' ? Math.round(val * 10) / 10 : Math.round(val);
-    this.renderSets(ex, exIndex);
+
+    // Write the new value straight into the visible input. A full re-render
+    // here steals focus and makes the page scroll on phones.
+    const row = this.setRowElement(ex, setIdx);
+    const input = row && row.querySelectorAll('.stepper-input-compact')[field === 'weight' ? 0 : 1];
+    if (input) input.value = String(set[field]);
+
     this.saveUserEdit();
   },
 
