@@ -3033,3 +3033,15 @@ body.dragging-active * {
   color: var(--text-tertiary);
   font-weight: 500;
 }
+
+/* === PROGRESSION HINT === */
+.prog-hint {
+  margin-top: 6px;
+  padding: 6px 8px;
+  background: rgba(255, 214, 10, 0.1);
+  border-left: 3px solid #ffd60a;
+  border-radius: 0 6px 6px 0;
+  color: #ffd60a;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}

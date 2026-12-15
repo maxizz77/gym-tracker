@@ -855,6 +855,11 @@ const App = {
       ? `<div class="last-perf">Минулого разу: ${lastPerf.setsStr}</div>`
       : '';
 
+    const progHint = DB.getProgressionHint(ex.name, ex.exerciseId);
+    const progHintHtml = progHint
+      ? `<div class="prog-hint">Плато: ${String(progHint.weight).replace('.', ',')} кг × ${progHint.reps} уже 3 тренування поспіль. ${progHint.reps >= 8 ? 'Спробуй +2,5 кг.' : 'Спробуй додати повторення або +2,5 кг.'}</div>`
+      : '';
+
     // Technique hint from the exercise guide
     const guideEx = DB.getExercises().find(e => e.id === ex.exerciseId || e.name === ex.name);
     const techniqueHtml = (guideEx && guideEx.technique)
@@ -886,6 +891,7 @@ const App = {
           </div>
           <div class="exercise-muscle">${ex.muscleGroup}${setsLabel}</div>
           ${ex.completed ? '' : lastPerfHtml}
+          ${ex.completed ? '' : progHintHtml}
           ${ex.completed ? '' : techniqueHtml}
         </div>
         <div class="exercise-actions-top">

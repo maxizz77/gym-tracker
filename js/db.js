@@ -305,6 +305,39 @@ const DB = {
     return null;
   },
 
+  // Plateau detector for the in-workout hint: the top working set
+  // (max weight, then max reps) unchanged for the last 3 workouts.
+  getProgressionHint(exerciseName, exerciseId = null) {
+    const workouts = this.getWorkouts();
+    const perfs = [];
+    for (let i = workouts.length - 1; i >= 0 && perfs.length < 3; i--) {
+      const w = workouts[i];
+      if (!w.exercises) continue;
+      const ex = w.exercises.find(e =>
+        e.name === exerciseName ||
+        (exerciseId && e.exerciseId === exerciseId)
+      );
+      if (!ex || !ex.sets) continue;
+      let top = null;
+      ex.sets.forEach(s => {
+        if (s.warmup || !s.weight || !s.reps) return;
+        const weight = parseFloat(s.weight);
+        const reps = parseInt(s.reps, 10);
+        if (!Number.isFinite(weight) || !Number.isFinite(reps) || weight <= 0) return;
+        if (!top || weight > top.weight || (weight === top.weight && reps > top.reps)) {
+          top = { weight, reps };
+        }
+      });
+      if (top) perfs.push(top);
+    }
+    if (perfs.length < 3) return null;
+    const [a, b, c] = perfs;
+    if (a.weight === b.weight && b.weight === c.weight && a.reps === b.reps && b.reps === c.reps) {
+      return { weight: a.weight, reps: a.reps, count: 3 };
+    }
+    return null;
+  },
+
   // --- Export / Import ---
   isISODate(value) {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
