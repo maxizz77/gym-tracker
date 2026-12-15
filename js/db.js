@@ -272,6 +272,7 @@ const DB = {
       timerEnabled: true,
       defaultRestTime: 90,
       units: 'kg',
+      theme: 'dark',
     });
   },
 
@@ -471,6 +472,7 @@ const DB = {
       out.defaultRestTime = Math.max(5, Math.min(600, Number(raw.defaultRestTime)));
     }
     if (raw.units === 'kg' || raw.units === 'lb') out.units = raw.units;
+    if (raw.theme === 'light' || raw.theme === 'dark') out.theme = raw.theme;
     if (Array.isArray(raw.favorites)) {
       out.favorites = [...new Set(raw.favorites.filter(x => typeof x === 'string'))];
     }

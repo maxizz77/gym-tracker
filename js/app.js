@@ -26,6 +26,7 @@ const App = {
     DB.migrateSplitFormat();
     this.repairSplitData();
     this.loadSettings();
+    this.applyTheme(DB.getSettings().theme);
     this.enhanceDateInputs();
     this.bindHorizontalScrollers();
     this.bindNav();
@@ -408,10 +409,37 @@ const App = {
   },
 
   // === SETTINGS ===
+  applyTheme(theme) {
+    const t = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t === 'light' ? '#f2f2f7' : '#0a0a0b');
+    if (window.Chart) Chart.defaults.color = t === 'light' ? '#6a6a72' : '#888888';
+    // Rebuild visible charts so their colors follow the theme.
+    if (document.getElementById('page-progress').classList.contains('active')) {
+      this.renderBodyWeightChart();
+      if (this.currentExerciseName) this.renderExerciseChart(this.currentExerciseName);
+    }
+    if (document.getElementById('page-archive').classList.contains('active')) {
+      this.renderActivityChart();
+    }
+  },
+
+  chartColors() {
+    const light = document.documentElement.dataset.theme === 'light';
+    return {
+      text: light ? '#141417' : '#ffffff',
+      ticks: light ? '#8a8a93' : '#888888',
+      grid: light ? 'rgba(0,0,0,0.07)' : cc.grid,
+    };
+  },
+
   loadSettings() {
     const settings = DB.getSettings();
     document.getElementById('setting-timer-enabled').checked = settings.timerEnabled;
     document.getElementById('setting-units').value = settings.units;
+    const themeSelect = document.getElementById('setting-theme');
+    if (themeSelect) themeSelect.value = settings.theme === 'light' ? 'light' : 'dark';
   },
 
   // === MODAL ===
@@ -2553,6 +2581,7 @@ const App = {
       ? [{ label: 'Макс. вага, кг', data: dataPoints.map(d => d.weight), borderColor: '#34c759', backgroundColor: 'rgba(52,199,89,0.1)', tension: 0.3, fill: true }]
       : [{ label: '1RM, кг', data: dataPoints.map(d => d.rm), borderColor: '#0a84ff', backgroundColor: 'rgba(10,132,255,0.1)', tension: 0.3, fill: true }];
 
+    const cc = this.chartColors();
     this.exerciseChart = new Chart(document.getElementById('exercise-chart'), {
       type: 'line',
       data: {
@@ -2561,10 +2590,10 @@ const App = {
       },
       options: {
         responsive: true,
-        plugins: { legend: { labels: { color: '#fff', font: { size: 11 } } } },
+        plugins: { legend: { labels: { color: cc.text, font: { size: 11 } } } },
         scales: {
-          x: { ticks: { color: '#888', font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.06)' } },
-          y: { ticks: { color: '#888' }, grid: { color: 'rgba(255,255,255,0.06)' }, beginAtZero: true },
+          x: { ticks: { color: cc.ticks, font: { size: 9 } }, grid: { color: cc.grid } },
+          y: { ticks: { color: cc.ticks }, grid: { color: cc.grid }, beginAtZero: true },
         },
       },
     });
@@ -2641,6 +2670,7 @@ const App = {
     const yMin = Math.floor((minVal - padding) * 10) / 10;
     const yMax = Math.ceil((maxVal + padding) * 10) / 10;
 
+    const cc = this.chartColors();
     this.bodyWeightChart = new Chart(ctx, {
       type: 'line',
       data: {
@@ -2649,10 +2679,10 @@ const App = {
       },
       options: {
         responsive: true,
-        plugins: { legend: { labels: { color: '#fff' } } },
+        plugins: { legend: { labels: { color: cc.text } } },
         scales: {
-          x: { ticks: { color: '#888', font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.06)' } },
-          y: { ticks: { color: '#888' }, grid: { color: 'rgba(255,255,255,0.06)' }, min: yMin, max: yMax },
+          x: { ticks: { color: cc.ticks, font: { size: 9 } }, grid: { color: cc.grid } },
+          y: { ticks: { color: cc.ticks }, grid: { color: cc.grid }, min: yMin, max: yMax },
         },
       },
     });
@@ -2820,6 +2850,7 @@ const App = {
     const monthShort = ['січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'черв.', 'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.'];
     const labels = weeks.map(b => `${b.start.getDate()} ${monthShort[b.start.getMonth()]}`);
 
+    const cc = this.chartColors();
     this.activityChart = new Chart(canvas.getContext('2d'), {
       type: 'bar',
       data: {
@@ -2836,7 +2867,7 @@ const App = {
       options: {
         responsive: true,
         plugins: {
-          legend: { labels: { color: '#fff', font: { size: 11 } } },
+          legend: { labels: { color: cc.text, font: { size: 11 } } },
           tooltip: {
             callbacks: {
               label: (ctx) => {
@@ -2847,11 +2878,11 @@ const App = {
           },
         },
         scales: {
-          x: { ticks: { color: '#888', font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.06)' } },
+          x: { ticks: { color: cc.ticks, font: { size: 9 } }, grid: { color: cc.grid } },
           y: {
             beginAtZero: true,
-            ticks: { color: '#888', precision: 0 },
-            grid: { color: 'rgba(255,255,255,0.06)' },
+            ticks: { color: cc.ticks, precision: 0 },
+            grid: { color: cc.grid },
           },
         },
       },
@@ -3175,6 +3206,13 @@ const App = {
       const settings = DB.getSettings();
       settings.timerEnabled = e.target.checked;
       DB.saveSettings(settings);
+    });
+
+    document.getElementById('setting-theme').addEventListener('change', (e) => {
+      const settings = DB.getSettings();
+      settings.theme = e.target.value === 'light' ? 'light' : 'dark';
+      DB.saveSettings(settings);
+      this.applyTheme(settings.theme);
     });
 
     document.getElementById('setting-units').addEventListener('change', (e) => {

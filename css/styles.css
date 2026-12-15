@@ -27,8 +27,37 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24);
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.4);
-  --nav-height: 110px;
+  --nav-height: 68px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2f2f7;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #ececf0;
+  --surface-3: #e2e2e8;
+  --surface-4: #d5d5dd;
+  --border: rgba(0, 0, 0, 0.09);
+  --border-strong: rgba(0, 0, 0, 0.16);
+  --text-primary: #141417;
+  --text-secondary: rgba(20, 20, 23, 0.64);
+  --text-tertiary: rgba(20, 20, 23, 0.42);
+  --accent: #1fa84a;
+  --accent-dim: rgba(31, 168, 74, 0.13);
+  --accent-2: #0a6ce8;
+  --accent-2-dim: rgba(10, 108, 232, 0.12);
+  --warning: #d97c06;
+  --warning-dim: rgba(217, 124, 6, 0.13);
+  --danger: #e6352b;
+  --danger-dim: rgba(230, 53, 43, 0.12);
+  --purple: #a93fe0;
+  --purple-dim: rgba(169, 63, 224, 0.12);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.16);
 }
 
 * {
@@ -306,17 +335,16 @@ label {
   -webkit-backdrop-filter: blur(24px);
   border-top: 1px solid var(--border);
   display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
   justify-content: space-around;
   align-items: flex-start;
-  padding-top: 6px;
+  padding-top: 10px;
   padding-bottom: var(--safe-bottom);
   z-index: 100;
 }
 
 .nav-item {
-  flex: 0 0 33.3333%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -354,8 +382,9 @@ label {
 }
 
 .nav-label {
-  font-size: 0.62rem;
+  font-size: 0.6rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 /* === DATE SELECTOR === */
@@ -3091,7 +3120,11 @@ body.dragging-active * {
   margin-right: auto;
 }
 
-/* === TWO-ROW NAV (6 TABS) === */
-.bottom-nav .nav-item.active::before {
-  display: none;
+/* === SIX-ITEM NAV (single row) + LIGHT FIXES === */
+[data-theme="light"] .bottom-nav {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+[data-theme="light"] .btn-primary {
+  color: #fff;
 }
