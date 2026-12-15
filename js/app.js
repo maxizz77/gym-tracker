@@ -829,6 +829,21 @@ const App = {
     this.autosaveWorkout();
   },
 
+  setsLabelFor(ex) {
+    const workSets = ex.sets.filter(s => !s.warmup);
+    const doneSets = workSets.filter(s => this.isSetDone(s)).length;
+    const totalSets = workSets.length;
+    const warmCount = ex.sets.length - totalSets;
+    let label = '';
+    if (totalSets > 0) {
+      label = doneSets > 0
+        ? ` · ${doneSets}/${totalSets} підх.`
+        : (totalSets > 1 ? ` · ${totalSets} підх.` : '');
+    }
+    if (warmCount > 0) label += ` · ${warmCount} розм.`;
+    return label;
+  },
+
   createExerciseEntry(ex, exIndex) {
     const div = document.createElement('div');
     div.className = 'exercise-entry';
@@ -856,17 +871,7 @@ const App = {
          </div>`
       : '';
 
-    const workSets = ex.sets.filter(s => !s.warmup);
-    const doneSets = workSets.filter(s => this.isSetDone(s)).length;
-    const totalSets = workSets.length;
-    const warmCount = ex.sets.length - totalSets;
-    let setsLabel = '';
-    if (totalSets > 0) {
-      setsLabel = doneSets > 0
-        ? ` · ${doneSets}/${totalSets} підх.`
-        : (totalSets > 1 ? ` · ${totalSets} підх.` : '');
-    }
-    if (warmCount > 0) setsLabel += ` · ${warmCount} розм.`;
+    const setsLabel = this.setsLabelFor(ex);
 
     div.innerHTML = `
       <div class="exercise-entry-header">
@@ -1024,6 +1029,10 @@ const App = {
     if (!set) return;
     set.warmup = set.warmup !== true;
     this.renderSets(ex, exIndex);
+    // Refresh the header counter without rebuilding the whole list.
+    const entry = document.querySelector(`[data-ex-id="${ex.id}"]`);
+    const muscleEl = entry && entry.querySelector('.exercise-muscle');
+    if (muscleEl) muscleEl.textContent = `${ex.muscleGroup || ''}${this.setsLabelFor(ex)}`;
     this.updateProgress();
     this.saveUserEdit();
   },
