@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gym-tracker-v50';
+const CACHE_NAME = 'gym-tracker-v51';
 const ASSETS = [
   './',
   './index.html',
@@ -52,9 +52,11 @@ self.addEventListener('fetch', (e) => {
   }
 
   // Navigation requests: network-first so a new deploy is picked up immediately.
+  // no-store bypasses the HTTP cache (Pages sends max-age=600), which otherwise
+  // can keep serving the previous index.html for minutes after a deploy.
   if (e.request.mode === 'navigate') {
     e.respondWith(
-      fetch(e.request)
+      fetch(e.request.url, { cache: 'no-store' })
         .then(res => {
           const clone = res.clone();
           caches.open(CACHE_NAME).then(c => c.put(e.request, clone));
