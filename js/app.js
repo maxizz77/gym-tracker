@@ -35,6 +35,12 @@ const App = {
     this.bindTimer();
     this.bindModal();
     this.initTrainTab();
+
+    // Safety net: never lose the last keystrokes if the page is closed/hidden.
+    window.addEventListener('pagehide', () => this.autosaveWorkout());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.autosaveWorkout();
+    });
   },
 
   // === MODERN DATE PICKER ===
@@ -385,6 +391,13 @@ const App = {
     if (pageName === 'progress') this.renderProgressTab();
     if (pageName === 'archive') this.renderArchiveTab();
     if (pageName === 'guide') this.renderGuideTab();
+
+    // The finish button belongs to the active workout, not to other tabs.
+    const fab = document.getElementById('btn-finish-workout');
+    if (fab) {
+      const hasWorkout = Boolean(this.currentWorkout && Array.isArray(this.currentWorkout.exercises) && this.currentWorkout.exercises.length > 0);
+      fab.classList.toggle('visible', pageName === 'train' && hasWorkout);
+    }
   },
 
   // === SETTINGS ===
@@ -429,18 +442,26 @@ const App = {
 
     this.renderSplitSelect();
 
-    // Try to restore an unfinished workout from localStorage
+    // Drop drafts that never got any real input (just an opened day).
+    this.cleanupStaleDrafts();
+
+    // Try to restore an unfinished workout (survives reload / browser close)
     const saved = localStorage.getItem('gym_current_workout');
     if (saved) {
       try {
         const workout = JSON.parse(saved);
-        if (workout && workout.exercises && workout.exercises.length > 0) {
+        if (workout && Array.isArray(workout.exercises) && workout.exercises.length > 0) {
+          // Data from older builds has no "touched" marker — keep it and treat as edited,
+          // so it is not lost on the next reload.
+          workout.touched = true;
           this.currentWorkout = workout;
-          this.selectedSplitId = workout.splitId;
-          this.currentSplit = DB.getSplitById(workout.splitId);
+          this.selectedSplitId = workout.splitId || null;
+          this.currentSplit = workout.splitId ? DB.getSplitById(workout.splitId) : null;
           if (this.currentSplit) {
             this.currentDayIndex = this.currentSplit.days.findIndex(d => d.name === workout.splitDay);
-            if (this.currentDayIndex < 0) this.currentDayIndex = 0;
+            if (this.currentDayIndex < 0) this.currentDayIndex = null;
+          } else {
+            this.currentDayIndex = null;
           }
           document.getElementById('workout-date').value = workout.date || todayISO();
           // Sync the split dropdown if it exists
@@ -450,8 +471,11 @@ const App = {
           this.renderSplitDays();
           this.updateActiveDayUI();
           this.renderTrainExercises();
+          this.notifyWorkoutRestored(workout);
           return; // Workout restored — don't create a new one
         }
+        // Nothing worth keeping (e.g. a day that was only opened).
+        localStorage.removeItem('gym_current_workout');
       } catch (e) {
         console.error('Failed to restore workout:', e);
         localStorage.removeItem('gym_current_workout');
@@ -479,7 +503,10 @@ const App = {
 
   bindTrainTab() {
     document.getElementById('workout-date').addEventListener('change', () => {
-      if (this.currentWorkout) this.currentWorkout.date = document.getElementById('workout-date').value;
+      if (this.currentWorkout) {
+        this.currentWorkout.date = document.getElementById('workout-date').value;
+        this.saveUserEdit();
+      }
     });
 
     document.getElementById('workout-split-select').addEventListener('change', (e) => {
@@ -633,15 +660,43 @@ const App = {
     if (!this.currentSplit || !this.currentSplit.days[idx]) return;
 
     const day = this.currentSplit.days[idx];
+    const dateInput = document.getElementById('workout-date');
 
+    // If the workout already belongs to this split day, keep it as is.
+    // (Switching tabs or clicking the same day must not wipe entered sets.)
+    if (this.currentWorkout &&
+        this.currentWorkout.splitId === this.currentSplit.id &&
+        this.currentWorkout.splitDay === day.name) {
+      if (dateInput && this.currentWorkout.date) dateInput.value = this.currentWorkout.date;
+      this.renderTrainExercises();
+      return;
+    }
+
+    // Stash the workout currently being edited before switching days.
+    if (this.currentWorkout && Array.isArray(this.currentWorkout.exercises) && this.currentWorkout.exercises.length > 0) {
+      this.autosaveWorkout();
+    }
+
+    // Restore a saved draft for this day, if one exists.
+    const draftKey = this.draftKey(this.currentSplit.id, day.name);
+    const draft = DB.getDraft(draftKey);
+    if (draft && Array.isArray(draft.exercises) && draft.exercises.length > 0) {
+      this.currentWorkout = draft;
+      if (dateInput) dateInput.value = draft.date || todayISO();
+      this.renderTrainExercises();
+      return;
+    }
+
+    // Otherwise start a fresh workout for this day.
     this.currentWorkout = {
       id: uid(),
-      date: document.getElementById('workout-date').value || todayISO(),
+      date: todayISO(),
       splitId: this.currentSplit.id,
       splitName: this.currentSplit.name,
       splitDay: day.name,
       exercises: [],
     };
+    if (dateInput) dateInput.value = this.currentWorkout.date;
 
     const allExercises = DB.getExercises();
 
@@ -871,7 +926,7 @@ const App = {
     ex.completed = !ex.completed;
     this.renderTrainExercises();
     this.updateProgress();
-    this.autosaveWorkout();
+    this.saveUserEdit();
   },
 
   toggleExerciseCollapse(exIndex) {
@@ -910,14 +965,14 @@ const App = {
           <div class="stepper-compact">
             <button class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'weight', -2.5)">−</button>
             <input type="text" class="stepper-input-compact" value="${set.weight}" placeholder="0" inputmode="decimal"
-              onchange="App.updateSetField(${exIndex}, ${setIdx}, 'weight', this.value)">
+              oninput="App.updateSetField(${exIndex}, ${setIdx}, 'weight', this.value)">
             <button class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'weight', 2.5)">+</button>
             <span class="stepper-unit">кг</span>
           </div>
           <div class="stepper-compact">
             <button class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'reps', -1)">−</button>
             <input type="text" class="stepper-input-compact" value="${set.reps}" placeholder="0" inputmode="numeric"
-              onchange="App.updateSetField(${exIndex}, ${setIdx}, 'reps', this.value)">
+              oninput="App.updateSetField(${exIndex}, ${setIdx}, 'reps', this.value)">
             <button class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'reps', 1)">+</button>
             <span class="stepper-unit">×</span>
           </div>
@@ -960,7 +1015,7 @@ const App = {
 
     this.renderSets(ex, exIndex);
     this.updateProgress();
-    this.autosaveWorkout();
+    this.saveUserEdit();
   },
 
   applyRirTemplate(exIndex, value) {
@@ -968,7 +1023,7 @@ const App = {
     const ex = this.currentWorkout.exercises[exIndex];
     ex.sets.forEach(s => s.rir = value);
     this.renderSets(ex, exIndex);
-    this.autosaveWorkout();
+    this.saveUserEdit();
   },
 
   stepperChange(exIndex, setIdx, field, delta) {
@@ -981,7 +1036,7 @@ const App = {
     if (val < 0) val = 0;
     set[field] = field === 'weight' ? Math.round(val * 10) / 10 : Math.round(val);
     this.renderSets(ex, exIndex);
-    this.autosaveWorkout();
+    this.saveUserEdit();
   },
 
   updateSetField(exIndex, setIdx, field, value) {
@@ -990,7 +1045,7 @@ const App = {
     const set = ex.sets[setIdx];
     if (!set) return;
     set[field] = value;
-    this.autosaveWorkout();
+    this.saveUserEdit();
   },
 
   addSet(exIndex) {
@@ -1006,7 +1061,7 @@ const App = {
     }
     this.renderSets(ex, exIndex);
     this.updateProgress();
-    this.autosaveWorkout();
+    this.saveUserEdit();
   },
 
   duplicateSet(exIndex, setIdx) {
@@ -1015,7 +1070,7 @@ const App = {
     ex.sets.splice(setIdx + 1, 0, { ...ex.sets[setIdx] });
     this.renderSets(ex, exIndex);
     this.updateProgress();
-    this.autosaveWorkout();
+    this.saveUserEdit();
   },
 
   deleteSet(exIndex, setIdx) {
@@ -1025,7 +1080,7 @@ const App = {
     if (ex.sets.length === 0) ex.sets.push({ weight: '', reps: '', rir: '', note: '', done: false });
     this.renderSets(ex, exIndex);
     this.updateProgress();
-    this.autosaveWorkout();
+    this.saveUserEdit();
   },
 
   addExerciseToWorkout(exerciseId) {
@@ -1064,12 +1119,14 @@ const App = {
       completed: false,
     });
 
+    this.currentWorkout.touched = true;
     this.renderTrainExercises();
     this.closeModal();
   },
 
   removeExercise(exIndex) {
     this.currentWorkout.exercises.splice(exIndex, 1);
+    this.currentWorkout.touched = true;
     this.renderTrainExercises();
   },
 
@@ -1232,6 +1289,7 @@ const App = {
       name: ex.name,
       muscleGroup: ex.muscleGroup,
     };
+    this.currentWorkout.touched = true;
     this.renderTrainExercises();
     this.closeModal();
   },
@@ -1281,10 +1339,61 @@ const App = {
     document.getElementById('progress-text').textContent = `${done} з ${total}`;
   },
 
+  // Key for the per-split-day draft of an unfinished workout.
+  draftKey(splitId, splitDay) {
+    return `${splitId || ''}::${splitDay || ''}`;
+  },
+
+  cleanupStaleDrafts() {
+    const drafts = DB.getDrafts();
+    let changed = false;
+    Object.keys(drafts).forEach(key => {
+      if (!drafts[key] || drafts[key].touched !== true) {
+        delete drafts[key];
+        changed = true;
+      }
+    });
+    if (changed) DB.saveDrafts(drafts);
+  },
+
   autosaveWorkout() {
-    if (this.currentWorkout) {
+    if (!this.currentWorkout) return;
+    if (this.currentWorkout.touched !== true) return;
+    try {
+      // "Last active workout" — restored on the next app load.
       localStorage.setItem('gym_current_workout', JSON.stringify(this.currentWorkout));
+      // Per-day draft — restored when the user switches back to this day.
+      if (this.currentWorkout.splitId && this.currentWorkout.splitDay) {
+        DB.saveDraft(this.draftKey(this.currentWorkout.splitId, this.currentWorkout.splitDay), this.currentWorkout);
+      }
+    } catch (e) {
+      console.error('Autosave failed:', e);
     }
+  },
+
+  // Mark the workout as edited by the user and persist it right away.
+  saveUserEdit() {
+    if (this.currentWorkout) this.currentWorkout.touched = true;
+    this.autosaveWorkout();
+  },
+
+  notifyWorkoutRestored(workout) {
+    const existing = document.getElementById('app-toast');
+    if (existing) existing.remove();
+
+    const el = document.createElement('div');
+    el.id = 'app-toast';
+    el.className = 'app-toast';
+    el.textContent = workout && workout.splitDay
+      ? `Тренування відновлено · ${workout.splitDay}`
+      : 'Тренування відновлено';
+    document.body.appendChild(el);
+
+    requestAnimationFrame(() => el.classList.add('visible'));
+    setTimeout(() => {
+      el.classList.remove('visible');
+      setTimeout(() => el.remove(), 300);
+    }, 4000);
   },
 
   finishWorkout() {
@@ -1302,8 +1411,12 @@ const App = {
       return;
     }
 
+    const finishedKey = this.draftKey(this.currentWorkout.splitId, this.currentWorkout.splitDay);
+
+    delete this.currentWorkout.touched;
     DB.addWorkout(this.currentWorkout);
     localStorage.removeItem('gym_current_workout');
+    DB.removeDraft(finishedKey);
 
     this.checkPRs();
     alert('Тренування збережено!');
@@ -1890,7 +2003,7 @@ const App = {
     byId.forEach(ex => ordered.push(ex));
     if (ordered.length !== this.currentWorkout.exercises.length) return;
     this.currentWorkout.exercises = ordered;
-    this.autosaveWorkout();
+    this.saveUserEdit();
     this.renderTrainExercises();
   },
 
@@ -2687,8 +2800,14 @@ const App = {
       if (confirm('Усі дані будуть видалені! Підтвердити?')) {
         Object.values(DB.KEYS).forEach(k => localStorage.removeItem(k));
         localStorage.removeItem('gym_current_workout');
+        this.currentWorkout = null;
+        this.currentDayIndex = null;
+        this.selectedSplitId = null;
         initDefaultExercises();
         this.loadSettings();
+        this.renderSplitSelect();
+        this.renderSplitDays();
+        this.renderTrainExercises();
         alert('Усі дані видалено.');
       }
     });

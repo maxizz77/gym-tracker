@@ -1,0 +1,22 @@
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Temp files
+*.log
+*.tmp
+raw_dump.txt
+*_extract.json
+exercise_lists.json
+workout_templates.json
+
+# Server
+node_modules/

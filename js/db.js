@@ -9,6 +9,8 @@ const DB = {
     BODY_WEIGHT: 'gym_body_weight',
     SPLIT: 'gym_split',
     SETTINGS: 'gym_settings',
+    // Unfinished workouts stashed per split day (key: splitId + '::' + dayName)
+    DRAFT: 'gym_workout_drafts',
   },
 
   // --- Generic helpers ---
@@ -66,6 +68,36 @@ const DB = {
 
   getWorkoutById(id) {
     return this.getWorkouts().find(w => w.id === id);
+  },
+
+  // --- Unfinished workout drafts (one per split day) ---
+  getDrafts() {
+    return this.get(this.KEYS.DRAFT, {});
+  },
+
+  saveDrafts(drafts) {
+    return this.set(this.KEYS.DRAFT, drafts);
+  },
+
+  saveDraft(key, workout) {
+    if (!key) return false;
+    const drafts = this.getDrafts();
+    drafts[key] = workout;
+    return this.saveDrafts(drafts);
+  },
+
+  getDraft(key) {
+    if (!key) return null;
+    return this.getDrafts()[key] || null;
+  },
+
+  removeDraft(key) {
+    if (!key) return;
+    const drafts = this.getDrafts();
+    if (Object.prototype.hasOwnProperty.call(drafts, key)) {
+      delete drafts[key];
+      this.saveDrafts(drafts);
+    }
   },
 
   // --- Exercises ---
@@ -213,6 +245,7 @@ const DB = {
       bodyWeight: this.getBodyWeights(),
       splits: this.getSplits(),
       settings: this.getSettings(),
+      drafts: this.getDrafts(),
       exportDate: new Date().toISOString(),
     };
   },
@@ -224,6 +257,7 @@ const DB = {
     if (data.splits) this.saveSplits(data.splits);
     else if (data.split) this.saveSplits(data.split);
     if (data.settings) this.saveSettings(data.settings);
+    this.saveDrafts(data.drafts || {});
     return true;
   },
 };
