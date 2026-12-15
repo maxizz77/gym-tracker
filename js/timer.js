@@ -4,11 +4,14 @@
 const TimerModule = {
   remaining: 0,
   total: 0,
+  endsAt: null,
+  pausedRemainingMs: null,
   intervalId: null,
   isActive: false,
   isPaused: false,
   onCompleteCallback: null,
   onTickCallback: null,
+  storageKey: 'gym_rest_timer',
 
   start(seconds, onTick, onComplete) {
     // Check if timer is enabled in settings
@@ -16,31 +19,104 @@ const TimerModule = {
     if (!settings.timerEnabled) return;
 
     this.stop();
-    this.remaining = seconds;
     this.total = seconds;
+    this.endsAt = Date.now() + seconds * 1000;
+    this.remaining = seconds;
+    this.pausedRemainingMs = null;
     this.isActive = true;
     this.isPaused = false;
     this.onTickCallback = onTick;
     this.onCompleteCallback = onComplete;
+    this.persist();
 
     if (onTick) onTick(this.remaining, this.total);
+    this.runTicker();
+  },
 
+  runTicker() {
+    if (this.intervalId) clearInterval(this.intervalId);
+    // Wall-clock based: throttled intervals in a background/locked tab
+    // cannot stretch the rest — remaining time is derived from endsAt.
     this.intervalId = setInterval(() => {
-      if (this.isPaused) return;
-      this.remaining--;
-      if (onTick) onTick(this.remaining, this.total);
+      if (!this.isActive || this.isPaused || !this.endsAt) return;
+      this.remaining = Math.max(0, Math.ceil((this.endsAt - Date.now()) / 1000));
+      if (this.onTickCallback) this.onTickCallback(this.remaining, this.total);
       if (this.remaining <= 0) {
         this.complete();
       }
-    }, 1000);
+    }, 200);
+  },
+
+  persist() {
+    try {
+      localStorage.setItem(this.storageKey, JSON.stringify({
+        endsAt: this.endsAt,
+        total: this.total,
+        pausedRemainingMs: this.pausedRemainingMs,
+      }));
+    } catch (e) {
+      // Storage blocked/full: the timer still works for this page session.
+    }
+  },
+
+  clearPersisted() {
+    try { localStorage.removeItem(this.storageKey); } catch (e) { /* ignore */ }
+  },
+
+  // Re-attach a timer saved before a reload. Returns
+  // 'restored' | 'paused' | 'expired' | null.
+  restore(onTick, onComplete) {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(this.storageKey) || 'null'); } catch (e) { /* ignore */ }
+    if (!saved || !Number.isFinite(saved.total) || saved.total <= 0) return null;
+
+    this.onTickCallback = onTick;
+    this.onCompleteCallback = onComplete;
+    this.total = saved.total;
+
+    if (Number.isFinite(saved.pausedRemainingMs)) {
+      this.isPaused = true;
+      this.isActive = true;
+      this.endsAt = null;
+      this.pausedRemainingMs = saved.pausedRemainingMs;
+      this.remaining = Math.max(0, Math.ceil(this.pausedRemainingMs / 1000));
+      if (onTick) onTick(this.remaining, this.total);
+      return 'paused';
+    }
+
+    if (!Number.isFinite(saved.endsAt)) {
+      this.clearPersisted();
+      return null;
+    }
+    this.endsAt = saved.endsAt;
+    this.remaining = Math.max(0, Math.ceil((this.endsAt - Date.now()) / 1000));
+    if (this.remaining <= 0) {
+      this.clearPersisted();
+      return 'expired';
+    }
+    this.isActive = true;
+    this.isPaused = false;
+    this.pausedRemainingMs = null;
+    if (onTick) onTick(this.remaining, this.total);
+    this.runTicker();
+    return 'restored';
   },
 
   pause() {
-    if (this.isActive) this.isPaused = true;
+    if (!this.isActive || this.isPaused) return;
+    this.isPaused = true;
+    this.pausedRemainingMs = this.endsAt ? Math.max(0, this.endsAt - Date.now()) : this.remaining * 1000;
+    this.endsAt = null;
+    this.persist();
   },
 
   resume() {
-    if (this.isActive) this.isPaused = false;
+    if (!this.isActive || !this.isPaused) return;
+    this.isPaused = false;
+    this.endsAt = Date.now() + (this.pausedRemainingMs != null ? this.pausedRemainingMs : this.remaining * 1000);
+    this.pausedRemainingMs = null;
+    this.persist();
+    this.runTicker();
   },
 
   stop() {
@@ -50,17 +126,31 @@ const TimerModule = {
     }
     this.isActive = false;
     this.isPaused = false;
+    this.endsAt = null;
+    this.pausedRemainingMs = null;
     this.remaining = 0;
+    this.clearPersisted();
   },
 
   adjust(deltaSeconds) {
     if (!this.isActive) return;
-    this.remaining += deltaSeconds;
-    this.total += deltaSeconds;
-    if (this.remaining <= 0) {
-      this.remaining = 0;
-      this.complete();
-      return;
+    this.total = Math.max(1, this.total + deltaSeconds);
+    if (this.isPaused) {
+      this.pausedRemainingMs = Math.max(0, (this.pausedRemainingMs || 0) + deltaSeconds * 1000);
+      this.remaining = Math.ceil(this.pausedRemainingMs / 1000);
+      this.persist();
+      if (this.remaining <= 0) {
+        this.complete();
+        return;
+      }
+    } else if (this.endsAt) {
+      this.endsAt += deltaSeconds * 1000;
+      this.remaining = Math.max(0, Math.ceil((this.endsAt - Date.now()) / 1000));
+      this.persist();
+      if (this.remaining <= 0) {
+        this.complete();
+        return;
+      }
     }
     if (this.onTickCallback) this.onTickCallback(this.remaining, this.total);
   },
@@ -74,8 +164,8 @@ const TimerModule = {
 
   playSound() {
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      // Three short beeps
+      const ctx = this.audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume();
       [0, 0.2, 0.4].forEach(delay => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -100,6 +190,19 @@ const TimerModule = {
       } catch (e) {
         // Ignore vibration errors
       }
+    }
+  },
+
+  // Mobile browsers only allow audio after a user gesture. Create/resume the
+  // context on the first tap so the end-of-rest beeps can actually play.
+  unlockAudio() {
+    try {
+      if (!this.audioCtx) {
+        this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (this.audioCtx.state === 'suspended') this.audioCtx.resume();
+    } catch (e) {
+      // Audio unavailable (rare): timer still completes silently.
     }
   },
 
