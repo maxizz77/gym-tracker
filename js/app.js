@@ -36,7 +36,6 @@ const App = {
     this.bindTimer();
     this.bindModal();
     this.initTrainTab();
-    this.restoreRestTimer();
 
     if (schema.newer) {
       this.showToast(`Дані створено новішою версією застосунку (схема ${schema.from}). Онови застосунок.`);
@@ -47,9 +46,6 @@ const App = {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') this.autosaveWorkout();
     });
-
-    // First tap unlocks mobile audio so rest-timer beeps can play later.
-    window.addEventListener('pointerdown', () => TimerModule.unlockAudio(), { once: true });
   },
 
   // === MODERN DATE PICKER ===
@@ -1030,9 +1026,6 @@ const App = {
     }
     this.updateProgress();
     this.saveUserEdit();
-
-    // Finishing a set starts the rest right away; unchecking never does.
-    if (set.done) this.startRest(this.getAutoRestSeconds(ex), ex.id);
   },
 
   applyRirTemplate(exIndex, value) {
@@ -1332,8 +1325,13 @@ const App = {
     this.closeModal();
   },
 
-  timerUICallbacks() {
-    return [
+  startRest(seconds, exId) {
+    const settings = DB.getSettings();
+    if (!settings.timerEnabled) return;
+
+    const el = document.getElementById(`rest-${exId}`);
+
+    TimerModule.start(seconds,
       (remaining, total) => {
         document.getElementById('timer-bar').classList.add('visible');
         document.getElementById('timer-display').textContent = TimerModule.format(remaining);
@@ -1341,50 +1339,8 @@ const App = {
       },
       () => {
         document.getElementById('timer-bar').classList.remove('visible');
-        const pauseBtn = document.getElementById('timer-pause');
-        if (pauseBtn) pauseBtn.textContent = '⏸';
-      },
-    ];
-  },
-
-  startRest(seconds, exId) {
-    const settings = DB.getSettings();
-    if (!settings.timerEnabled) return;
-
-    // Remember the choice for this exercise and as the global default.
-    const ex = this.currentWorkout && this.currentWorkout.exercises.find(e => String(e.id) === String(exId));
-    if (ex && Number.isFinite(seconds)) ex.restSeconds = seconds;
-    if (Number.isFinite(seconds)) {
-      try { localStorage.setItem('gym_last_rest_seconds', String(seconds)); } catch (e) { /* ignore */ }
-    }
-
-    const [onTick, onComplete] = this.timerUICallbacks();
-    TimerModule.start(seconds, onTick, onComplete);
-  },
-
-  getAutoRestSeconds(ex) {
-    const clamp = (v) => {
-      const n = Number(v);
-      return Number.isFinite(n) && n >= 5 && n <= 600 ? n : null;
-    };
-    if (ex && clamp(ex.restSeconds) !== null) return clamp(ex.restSeconds);
-    let last = null;
-    try { last = clamp(localStorage.getItem('gym_last_rest_seconds')); } catch (e) { /* ignore */ }
-    if (last !== null) return last;
-    return clamp(DB.getSettings().defaultRestTime) || 90;
-  },
-
-  restoreRestTimer() {
-    if (!DB.getSettings().timerEnabled) {
-      TimerModule.clearPersisted();
-      return;
-    }
-    const [onTick, onComplete] = this.timerUICallbacks();
-    const state = TimerModule.restore(onTick, onComplete);
-    if (state === 'paused') {
-      const pauseBtn = document.getElementById('timer-pause');
-      if (pauseBtn) pauseBtn.textContent = '▶';
-    }
+      }
+    );
   },
 
   updateTimerRing(remaining, total) {
@@ -1493,10 +1449,6 @@ const App = {
     const finishedKey = this.draftKey(this.currentWorkout.splitId, this.currentWorkout.splitDay);
 
     delete this.currentWorkout.touched;
-    // Per-exercise rest presets are workout-session state, not archive data.
-    this.currentWorkout.exercises.forEach(ex => delete ex.restSeconds);
-    TimerModule.stop();
-    document.getElementById('timer-bar').classList.remove('visible');
     DB.addWorkout(this.currentWorkout);
     localStorage.removeItem('gym_current_workout');
     DB.removeDraft(finishedKey);
@@ -1556,7 +1508,6 @@ const App = {
     document.getElementById('timer-stop').addEventListener('click', () => {
       TimerModule.stop();
       document.getElementById('timer-bar').classList.remove('visible');
-      document.getElementById('timer-pause').textContent = '⏸';
     });
   },
 
@@ -2920,8 +2871,6 @@ const App = {
       if (confirm('Усі дані будуть видалені! Підтвердити?')) {
         Object.values(DB.KEYS).forEach(k => localStorage.removeItem(k));
         localStorage.removeItem('gym_current_workout');
-        TimerModule.stop();
-        document.getElementById('timer-bar').classList.remove('visible');
         DB.setSchemaVersion(DB.SCHEMA_VERSION);
         this.currentWorkout = null;
         this.currentDayIndex = null;
