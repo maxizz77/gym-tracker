@@ -3045,3 +3045,37 @@ body.dragging-active * {
   font-size: 0.78rem;
   line-height: 1.4;
 }
+
+/* === GUIDE FAVORITES + EQUIPMENT FILTER === */
+.ex-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 8px;
+}
+
+.ex-card-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ex-card-meta {
+  flex: 1 1 100%;
+}
+
+.guide-fav-btn {
+  margin-left: auto;
+  background: none;
+  border: none;
+  font-size: 1.2rem;
+  line-height: 1;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  padding: 2px 4px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.guide-fav-btn.active {
+  color: #ffd60a;
+}

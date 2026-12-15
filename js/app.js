@@ -7,6 +7,8 @@ const App = {
   // UI state
   selectedSplitId: null,
   guideFilterMuscle: '',
+  guideFilterEquipment: '',
+  guideFavoritesOnly: false,
   guideSearchQuery: '',
   archiveFilter: '',
   archiveSearch: '',
@@ -2937,10 +2939,49 @@ const App = {
     });
   },
 
+  getFavoriteIds() {
+    const favs = DB.getSettings().favorites;
+    return Array.isArray(favs) ? favs : [];
+  },
+
+  toggleGuideFavorite(exId) {
+    const settings = DB.getSettings();
+    const favs = Array.isArray(settings.favorites) ? [...settings.favorites] : [];
+    const idx = favs.indexOf(exId);
+    if (idx >= 0) favs.splice(idx, 1);
+    else favs.push(exId);
+    settings.favorites = favs;
+    DB.saveSettings(settings);
+    this.renderGuideTab();
+  },
+
+  toggleFavoritesOnly() {
+    this.guideFavoritesOnly = !this.guideFavoritesOnly;
+    this.renderGuideTab();
+  },
+
+  setEquipmentFilter(equipment) {
+    this.guideFilterEquipment = equipment;
+    this.renderGuideTab();
+  },
+
   renderGuideTab() {
+    const favorites = this.getFavoriteIds();
     const filterContainer = document.getElementById('guide-muscle-filter');
-    filterContainer.innerHTML = `<span class="muscle-chip ${this.guideFilterMuscle === '' ? 'active' : ''}" onclick="App.setMuscleFilter('')">Усі</span>` +
+    filterContainer.innerHTML =
+      `<span class="muscle-chip fav-chip ${this.guideFavoritesOnly ? 'active' : ''}" onclick="App.toggleFavoritesOnly()">★ Обране${favorites.length ? ` (${favorites.length})` : ''}</span>` +
+      `<span class="muscle-chip ${this.guideFilterMuscle === '' ? 'active' : ''}" onclick="App.setMuscleFilter('')">Усі</span>` +
       MUSCLE_GROUPS.map(g => `<span class="muscle-chip ${g === this.guideFilterMuscle ? 'active' : ''}" onclick="App.setMuscleFilter('${g}')">${g}</span>`).join('');
+
+    const eqContainer = document.getElementById('guide-equipment-filter');
+    if (eqContainer) {
+      const equipments = [...new Set(
+        DB.getExercises().map(e => (e.equipment || '').trim()).filter(Boolean)
+      )].sort((a, b) => a.localeCompare(b, 'uk'));
+      eqContainer.innerHTML =
+        `<span class="muscle-chip ${this.guideFilterEquipment === '' ? 'active' : ''}" onclick="App.setEquipmentFilter('')">Усе обладнання</span>` +
+        equipments.map(eq => `<span class="muscle-chip ${eq === this.guideFilterEquipment ? 'active' : ''}" onclick="App.setEquipmentFilter('${eq.replace(/'/g, "\\'")}')">${eq}</span>`).join('');
+    }
     this.renderGuideExercises();
   },
 
@@ -2953,20 +2994,30 @@ const App = {
     const container = document.getElementById('guide-exercises');
     let exercises = DB.getExercises();
 
+    if (this.guideFavoritesOnly) {
+      const favs = new Set(this.getFavoriteIds());
+      exercises = exercises.filter(e => favs.has(e.id));
+    }
     if (this.guideFilterMuscle) exercises = exercises.filter(e => e.muscleGroup === this.guideFilterMuscle);
+    if (this.guideFilterEquipment) exercises = exercises.filter(e => (e.equipment || '').trim() === this.guideFilterEquipment);
     if (this.guideSearchQuery) {
       exercises = exercises.filter(e => e.name.toLowerCase().includes(this.guideSearchQuery) || (e.technique && e.technique.toLowerCase().includes(this.guideSearchQuery)));
     }
 
     if (exercises.length === 0) {
-      container.innerHTML = '<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-title">Не знайдено</div></div>';
+      const favEmpty = this.guideFavoritesOnly && this.getFavoriteIds().length === 0;
+      container.innerHTML = favEmpty
+        ? '<div class="empty-state"><div class="empty-icon">☆</div><div class="empty-title">Немає обраних вправ</div><div class="empty-text">Натисни ☆ на картці вправи, щоб додати її сюди.</div></div>'
+        : '<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-title">Не знайдено</div></div>';
       return;
     }
 
+    const favSet = new Set(this.getFavoriteIds());
     container.innerHTML = exercises.map(ex => `
       <div class="ex-card" onclick="this.classList.toggle('expanded')">
         <div class="ex-card-header">
           <div class="ex-card-name">${ex.name}${ex.isCustom ? ' ✎' : ''}</div>
+          <button type="button" class="guide-fav-btn ${favSet.has(ex.id) ? 'active' : ''}" onclick="event.stopPropagation(); App.toggleGuideFavorite('${ex.id}')" title="${favSet.has(ex.id) ? 'Прибрати з обраного' : 'Додати в обране'}">${favSet.has(ex.id) ? '★' : '☆'}</button>
           <div class="ex-card-meta">
             <span class="ex-badge muscle">${ex.muscleGroup}</span>
             <span class="ex-badge equipment">${ex.equipment}</span>
