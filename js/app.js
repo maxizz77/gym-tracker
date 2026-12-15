@@ -2365,7 +2365,99 @@ const App = {
     }
 
     this.renderBodyWeightChart();
+    this.renderTopExercises();
     document.getElementById('body-weight-date').value = todayISO();
+  },
+
+  // Most frequent exercises with current best and 30-day 1RM delta.
+  renderTopExercises() {
+    const container = document.getElementById('top-exercises');
+    if (!container) return;
+
+    const workouts = DB.getWorkouts();
+    const emptyMsg = '<div class="chart-empty-hint">Після кількох тренувань тут з’являться головні вправи.</div>';
+    if (!workouts.length) {
+      container.innerHTML = emptyMsg;
+      return;
+    }
+
+    const DAY = 86400000;
+    const now = Date.now();
+    const cutoff30 = now - 30 * DAY;
+    const cutoff60 = now - 60 * DAY;
+    const pad = n => String(n).padStart(2, '0');
+    const toISO = t => {
+      const d = new Date(t);
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    };
+    const fmt = v => String(Math.round(v * 10) / 10).replace('.', ',');
+
+    const stats = new Map();
+    workouts.forEach(w => {
+      if (!w.exercises || !w.date) return;
+      const [y, m, d] = w.date.split('-').map(Number);
+      const t = new Date(y, m - 1, d).getTime();
+      const seen = new Set();
+      w.exercises.forEach(ex => {
+        if (!ex.name) return;
+        if (!stats.has(ex.name)) {
+          stats.set(ex.name, { name: ex.name, apps: 0, recentBest: null, prevBest: null, everBest: null });
+        }
+        const st = stats.get(ex.name);
+        if (!seen.has(ex.name)) { st.apps++; seen.add(ex.name); }
+        (ex.sets || []).forEach(s => {
+          if (s.warmup || !s.weight || !s.reps) return;
+          const rm = calc1RM(parseFloat(s.weight), parseInt(s.reps, 10));
+          const rec = { rm, weight: s.weight, reps: s.reps, t };
+          if (!st.everBest || rm > st.everBest.rm) st.everBest = rec;
+          if (t >= cutoff30 && (!st.recentBest || rm > st.recentBest.rm)) st.recentBest = rec;
+          if (t >= cutoff60 && t < cutoff30 && (!st.prevBest || rm > st.prevBest.rm)) st.prevBest = rec;
+        });
+      });
+    });
+
+    const top = [...stats.values()]
+      .filter(s => s.apps >= 2 && s.everBest)
+      .sort((a, b) => b.apps - a.apps)
+      .slice(0, 5);
+    this._topExercises = top;
+
+    if (!top.length) {
+      container.innerHTML = emptyMsg;
+      return;
+    }
+
+    container.innerHTML = top.map((s, i) => {
+      const cur = s.recentBest || s.everBest;
+      let deltaHtml;
+      if (s.recentBest && s.prevBest) {
+        const delta = Math.round((s.recentBest.rm - s.prevBest.rm) * 10) / 10;
+        if (delta > 0) deltaHtml = `<span class="top-ex-delta up">↑ +${fmt(delta)} кг 1RM за місяць</span>`;
+        else if (delta < 0) deltaHtml = `<span class="top-ex-delta down">↓ ${fmt(delta)} кг 1RM за місяць</span>`;
+        else deltaHtml = '<span class="top-ex-delta flat">без змін за місяць</span>';
+      } else if (s.recentBest) {
+        deltaHtml = '<span class="top-ex-delta flat">немає даних місяць тому</span>';
+      } else {
+        deltaHtml = `<span class="top-ex-delta flat">останній раз: ${formatDate(toISO(cur.t))}</span>`;
+      }
+      return `<button type="button" class="top-ex-item" onclick="App.selectProgressExerciseByIndex(${i})">
+        <span class="top-ex-name">${s.name}</span>
+        <span class="top-ex-main">${cur.weight} кг × ${cur.reps} · 1RM ${fmt(cur.rm)} кг</span>
+        ${deltaHtml}
+      </button>`;
+    }).join('');
+  },
+
+  selectProgressExerciseByIndex(idx) {
+    const item = this._topExercises && this._topExercises[idx];
+    if (!item) return;
+    const select = document.getElementById('progress-exercise-select');
+    if (select) select.value = item.name;
+    this.renderExerciseChart(item.name);
+    const chartCard = document.getElementById('exercise-chart-container');
+    if (chartCard && chartCard.parentElement) {
+      chartCard.parentElement.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
   },
 
   renderExerciseChart(exerciseName) {
@@ -2543,7 +2635,7 @@ const App = {
   renderArchiveTab() {
     this.renderArchiveSummary();
     this.renderHeatmap();
-    this.renderVolumeChart();
+    this.renderActivityChart();
     this.renderArchiveFilter();
     this.renderArchiveList();
   },
@@ -2631,16 +2723,16 @@ const App = {
     container.innerHTML = html;
   },
 
-  // Weekly tonnage (working sets only) for the last 8 weeks.
-  renderVolumeChart() {
-    const canvas = document.getElementById('volume-chart');
-    const hintEl = document.getElementById('volume-chart-hint');
-    const summaryEl = document.getElementById('volume-summary');
+  // Workouts per week (Monday-start) for the last 8 weeks, plus streak.
+  renderActivityChart() {
+    const canvas = document.getElementById('activity-chart');
+    const hintEl = document.getElementById('activity-chart-hint');
+    const summaryEl = document.getElementById('activity-summary');
     if (!canvas) return;
 
-    if (this.volumeChart) {
-      this.volumeChart.destroy();
-      this.volumeChart = null;
+    if (this.activityChart) {
+      this.activityChart.destroy();
+      this.activityChart = null;
     }
 
     const workouts = DB.getWorkouts();
@@ -2655,7 +2747,7 @@ const App = {
     for (let i = 7; i >= 0; i--) {
       const start = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - 7 * i);
       const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
-      weeks.push({ start, end, startISO: toISO(start), endISO: toISO(end), volume: 0, count: 0 });
+      weeks.push({ start, end, startISO: toISO(start), endISO: toISO(end), count: 0 });
     }
 
     workouts.forEach(w => {
@@ -2663,20 +2755,18 @@ const App = {
       const wk = weeks.find(b => w.date >= b.startISO && w.date < b.endISO);
       if (!wk) return;
       wk.count++;
-      (w.exercises || []).forEach(ex => {
-        (ex.sets || []).forEach(s => {
-          if (s.warmup) return;
-          const weight = parseFloat(s.weight);
-          const reps = parseInt(s.reps, 10);
-          if (Number.isFinite(weight) && Number.isFinite(reps) && weight > 0 && reps > 0) {
-            wk.volume += weight * reps;
-          }
-        });
-      });
     });
 
     const totalCount = weeks.reduce((a, b) => a + b.count, 0);
-    const totalVolume = weeks.reduce((a, b) => a + b.volume, 0);
+
+    // Streak of consecutive weeks with at least one workout.
+    // An empty current week does not break it yet.
+    let streak = 0;
+    for (let i = weeks.length - 1; i >= 0; i--) {
+      if (weeks[i].count > 0) streak++;
+      else if (i === weeks.length - 1) continue;
+      else break;
+    }
 
     if (totalCount === 0) {
       canvas.classList.add('hidden');
@@ -2688,17 +2778,16 @@ const App = {
     canvas.classList.remove('hidden');
     hintEl.classList.add('hidden');
 
-    const fmtT = kg => kg >= 1000 ? `${(Math.round(kg / 100) / 10).toString().replace('.', ',')} т` : `${Math.round(kg)} кг`;
     const monthShort = ['січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'черв.', 'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.'];
     const labels = weeks.map(b => `${b.start.getDate()} ${monthShort[b.start.getMonth()]}`);
 
-    this.volumeChart = new Chart(canvas.getContext('2d'), {
+    this.activityChart = new Chart(canvas.getContext('2d'), {
       type: 'bar',
       data: {
         labels,
         datasets: [{
-          label: 'Тоннаж, кг',
-          data: weeks.map(b => Math.round(b.volume)),
+          label: 'Тренування за тиждень',
+          data: weeks.map(b => b.count),
           backgroundColor: 'rgba(52,199,89,0.55)',
           borderColor: '#34c759',
           borderWidth: 1,
@@ -2712,8 +2801,8 @@ const App = {
           tooltip: {
             callbacks: {
               label: (ctx) => {
-                const wk = weeks[ctx.dataIndex];
-                return ` ${ctx.parsed.y} кг · тренувань: ${wk.count}`;
+                const n = weeks[ctx.dataIndex].count;
+                return ` ${n} ${this.pluralize(n, 'тренування', 'тренування', 'тренувань')}`;
               },
             },
           },
@@ -2722,15 +2811,15 @@ const App = {
           x: { ticks: { color: '#888', font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.06)' } },
           y: {
             beginAtZero: true,
-            ticks: { color: '#888', callback: v => fmtT(v) },
+            ticks: { color: '#888', precision: 0 },
             grid: { color: 'rgba(255,255,255,0.06)' },
           },
         },
       },
     });
 
-    const avg = totalCount > 0 ? Math.round(totalVolume / totalCount) : 0;
-    summaryEl.innerHTML = `За 8 тижнів: <strong>${totalCount}</strong> тренувань · тоннаж <strong>${fmtT(totalVolume)}</strong> · у середньому <strong>${fmtT(avg)}</strong> за тренування`;
+    const curCount = weeks[weeks.length - 1].count;
+    summaryEl.innerHTML = `Цей тиждень: <strong>${curCount}</strong> ${this.pluralize(curCount, 'тренування', 'тренування', 'тренувань')} · Стрік: <strong>${streak}</strong> ${this.pluralize(streak, 'тиждень', 'тижні', 'тижнів')} поспіль`;
   },
 
   changeCalendarMonth(delta) {

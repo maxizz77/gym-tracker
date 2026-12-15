@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Спортзал</title>
-  <link rel="stylesheet" href="css/styles.css?v=42">
+  <link rel="stylesheet" href="css/styles.css?v=43">
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -75,6 +75,11 @@
   <div class="page" id="page-progress">
     <div class="page-title">Прогрес</div>
 
+    <div class="section-title">Головні вправи</div>
+    <div class="chart-card">
+      <div id="top-exercises" class="top-exercises-list"></div>
+    </div>
+
     <div class="chart-card">
       <div class="chart-header">
         <span class="chart-title">Вправа</span>
@@ -123,11 +128,11 @@
     <div class="section-title">Активність</div>
     <div id="heatmap-container"></div>
 
-    <div class="section-title">Динаміка обсягу</div>
+    <div class="section-title">Регулярність</div>
     <div class="chart-card">
-      <canvas id="volume-chart"></canvas>
-      <div id="volume-chart-hint" class="chart-empty-hint hidden"></div>
-      <div id="volume-summary" class="volume-summary"></div>
+      <canvas id="activity-chart"></canvas>
+      <div id="activity-chart-hint" class="chart-empty-hint hidden"></div>
+      <div id="activity-summary" class="activity-summary"></div>
     </div>
 
     <div class="form-row">
@@ -265,11 +270,11 @@
 
 <!-- === SCRIPTS === -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="js/db.js?v=42"></script>
-<script src="js/exercises.js?v=42"></script>
-<script src="js/exercise-animations.js?v=42"></script>
-<script src="js/timer.js?v=42"></script>
-<script src="js/app.js?v=42"></script>
+<script src="js/db.js?v=43"></script>
+<script src="js/exercises.js?v=43"></script>
+<script src="js/exercise-animations.js?v=43"></script>
+<script src="js/timer.js?v=43"></script>
+<script src="js/app.js?v=43"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

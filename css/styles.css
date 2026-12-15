@@ -2965,7 +2965,7 @@ body.dragging-active * {
 }
 
 /* === VOLUME SUMMARY === */
-.volume-summary {
+.activity-summary {
   text-align: center;
   font-size: 0.8rem;
   color: var(--text-secondary);
@@ -2973,6 +2973,63 @@ body.dragging-active * {
   line-height: 1.5;
 }
 
-.volume-summary strong {
+.activity-summary strong {
   color: var(--text-primary);
+}
+
+/* === TOP EXERCISES (PROGRESS) === */
+.top-exercises-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.top-ex-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  cursor: pointer;
+  font-family: inherit;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.top-ex-item:active {
+  background: var(--surface-3);
+}
+
+.top-ex-name {
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.top-ex-main {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.top-ex-delta {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.top-ex-delta.up {
+  color: var(--accent);
+}
+
+.top-ex-delta.down {
+  color: var(--danger);
+}
+
+.top-ex-delta.flat {
+  color: var(--text-tertiary);
+  font-weight: 500;
 }
