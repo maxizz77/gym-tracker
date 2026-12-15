@@ -2877,52 +2877,196 @@ const App = {
 
   importFile(file) {
     if (!file) return;
+    const resultEl = document.getElementById('import-result');
+    const showResult = (text, isError) => {
+      resultEl.textContent = text;
+      resultEl.style.color = isError ? 'var(--danger)' : 'var(--accent)';
+    };
+
     const reader = new FileReader();
+    reader.onerror = () => showResult('Не вдалося прочитати файл.', true);
     reader.onload = (e) => {
       try {
         const content = e.target.result;
-        if (file.name.endsWith('.json')) {
-          const data = JSON.parse(content);
-          if (confirm('Імпортувати дані? Існуючі дані будуть замінені!')) {
-            DB.importAll(data);
-            DB.migrateSplitFormat();
-            initDefaultExercises();
-            document.getElementById('import-result').textContent = 'Імпортовано успішно';
-            this.loadSettings();
-            this.renderSplitSelect();
-          }
-        } else if (file.name.endsWith('.csv')) {
-          const lines = content.split('\n').filter(l => l.trim());
-          if (lines[0].includes('Date') || lines[0].includes('Дата')) lines.shift();
-          const workouts = {};
-          lines.forEach(line => {
-            const matches = line.match(/"([^"]*)"|([^,]+)/g);
-            if (!matches || matches.length < 9) return;
-            const vals = matches.map(m => m.replace(/^"|"$/g, ''));
-            const [date, splitName, splitDay, exName, setNum, weight, reps, rir, note] = vals;
-            if (!date) return;
-            if (!workouts[date]) {
-              workouts[date] = { id: uid(), date, splitName, splitDay, exercises: [] };
-            }
-            let ex = workouts[date].exercises.find(e => e.name === exName);
-            if (!ex) {
-              ex = { id: uid(), name: exName, sets: [] };
-              workouts[date].exercises.push(ex);
-            }
-            ex.sets.push({ weight, reps, rir, note });
-          });
-          if (confirm(`Імпортувати ${Object.keys(workouts).length} тренувань?`)) {
-            const existing = DB.getWorkouts();
-            Object.values(workouts).forEach(w => existing.push(w));
-            DB.saveWorkouts(existing);
-            document.getElementById('import-result').textContent = 'Імпортовано успішно';
-          }
+        if (file.name.toLowerCase().endsWith('.json')) {
+          this.importJSON(content, showResult);
+        } else if (file.name.toLowerCase().endsWith('.csv')) {
+          this.importCSV(content, showResult);
+        } else {
+          showResult('Підтримуються лише файли .json та .csv.', true);
         }
       } catch (err) {
-        document.getElementById('import-result').textContent = 'Помилка імпорту: ' + err.message;
+        showResult('Помилка імпорту: ' + err.message, true);
       }
     };
     reader.readAsText(file);
+    // Allow selecting the same file again after an error.
+    const input = document.getElementById('import-file');
+    if (input) input.value = '';
+  },
+
+  importJSON(content, showResult) {
+    let data;
+    try {
+      data = JSON.parse(content);
+    } catch (err) {
+      showResult('Файл пошкоджений: це не коректний JSON.', true);
+      return;
+    }
+
+    // Validate everything first — stored data is only touched after confirmation.
+    const prepared = DB.prepareImport(data);
+    if (!prepared.ok) {
+      showResult('Імпорт скасовано: ' + prepared.error, true);
+      return;
+    }
+
+    const c = prepared.counts;
+    const skipped = Object.values(prepared.skipped).reduce((a, b) => a + b, 0);
+    const duplicates = Object.values(prepared.duplicates).reduce((a, b) => a + b, 0);
+    const summary = `${c.workouts} тренувань, ${c.exercises} вправ, ${c.splits} сплітів, ${c.bodyWeight} замірів ваги`;
+    const notes = [];
+    if (duplicates > 0) notes.push(`дублів пропущено: ${duplicates}`);
+    if (skipped > 0) notes.push(`пошкоджених записів пропущено: ${skipped}`);
+
+    const msg = `Імпортувати бекап?\n${summary}.` +
+      (notes.length ? `\n${notes.join(', ')}.` : '') +
+      '\n\nПоточні дані буде замінено.';
+    if (!confirm(msg)) return;
+
+    DB.applyImport(prepared);
+    this.afterImportRefresh();
+
+    showResult(
+      `Імпортовано: ${summary}.` + (notes.length ? ` ${notes.join('; ')}.` : ''),
+      false
+    );
+  },
+
+  importCSV(content, showResult) {
+    const parseLine = (line) => {
+      const out = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (inQuotes) {
+          if (ch === '"') {
+            if (line[i + 1] === '"') { cur += '"'; i++; }
+            else inQuotes = false;
+          } else {
+            cur += ch;
+          }
+        } else if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ',') {
+          out.push(cur);
+          cur = '';
+        } else if (ch !== '\r') {
+          cur += ch;
+        }
+      }
+      out.push(cur);
+      return out;
+    };
+
+    const lines = content.replace(/^\ufeff/, '').split('\n').filter(l => l.trim());
+    if (lines.length === 0) {
+      showResult('Файл порожній.', true);
+      return;
+    }
+    const firstCell = parseLine(lines[0])[0].trim().toLowerCase();
+    if (firstCell === 'date' || firstCell === 'дата') lines.shift();
+
+    const byWorkout = new Map();
+    let skipped = 0;
+
+    lines.forEach(line => {
+      const vals = parseLine(line);
+      if (vals.length < 5) { skipped++; return; }
+      const [date, splitName, splitDay, exName, , weight, reps, rir, note] = vals.map(v => String(v).trim());
+      if (!DB.isISODate(date) || !exName) { skipped++; return; }
+
+      const key = `${date}|${splitName}|${splitDay}`;
+      let w = byWorkout.get(key);
+      if (!w) {
+        w = { id: uid(), date, splitName, splitDay, exercises: [] };
+        byWorkout.set(key, w);
+      }
+      let ex = w.exercises.find(x => x.name === exName);
+      if (!ex) {
+        ex = { id: uid(), exerciseId: null, name: exName, muscleGroup: '', sets: [] };
+        w.exercises.push(ex);
+      }
+      ex.sets.push({ weight: weight || '', reps: reps || '', rir: rir || '', note: note || '', done: false });
+    });
+
+    if (byWorkout.size === 0) {
+      showResult('У файлі не знайдено коректних рядків тренувань.', true);
+      return;
+    }
+
+    const normalized = [];
+    byWorkout.forEach(w => {
+      const nw = DB.normalizeWorkout(w);
+      if (nw) normalized.push(nw); else skipped++;
+    });
+
+    const incoming = DB.dedupeWorkouts(normalized);
+    const existing = DB.getWorkouts();
+    const knownIds = new Set(existing.map(w => w.id));
+    const knownSigs = new Set(existing.map(w => DB.workoutSignature(w)));
+    const toAdd = [];
+    let duplicates = incoming.duplicates;
+
+    incoming.list.forEach(w => {
+      const sig = DB.workoutSignature(w);
+      if (knownIds.has(w.id) || knownSigs.has(sig)) { duplicates++; return; }
+      knownIds.add(w.id);
+      knownSigs.add(sig);
+      toAdd.push(w);
+    });
+
+    if (toAdd.length === 0) {
+      showResult(
+        `Нових тренувань немає — усі ${duplicates} вже є в архіві.`,
+        false
+      );
+      return;
+    }
+
+    const notes = [];
+    if (duplicates > 0) notes.push(`${duplicates} дублів пропущено`);
+    if (skipped > 0) notes.push(`${skipped} пошкоджених рядків пропущено`);
+    const msg = `Додати ${toAdd.length} тренувань з CSV?` +
+      (notes.length ? `\n${notes.join(', ')}.` : '');
+    if (!confirm(msg)) return;
+
+    DB.saveWorkouts([...existing, ...toAdd]);
+    this.afterImportRefresh();
+    showResult(
+      `Додано ${toAdd.length} тренувань.` + (notes.length ? ` ${notes.join('; ')}.` : ''),
+      false
+    );
+  },
+
+  // Reset the workout UI after imported data replaced or extended the archive.
+  afterImportRefresh() {
+    localStorage.removeItem('gym_current_workout');
+    this.currentWorkout = null;
+    this.currentDayIndex = null;
+    this.selectedSplitId = null;
+    this.currentSplit = null;
+
+    // Restore the base reference data without re-seeding sample workouts.
+    initDefaultExercises({ seedExamples: false });
+
+    this.loadSettings();
+    this.initTrainTab();
+    this.renderSplitsPage();
+    this.renderArchiveTab();
+    this.renderProgressTab();
+    this.renderGuideTab();
   },
 };
 

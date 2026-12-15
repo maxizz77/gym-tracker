@@ -238,6 +238,272 @@ const DB = {
   },
 
   // --- Export / Import ---
+  isISODate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const [y, m, d] = value.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  },
+
+  normalizeSet(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const str = v => (v === null || v === undefined) ? '' : String(v).trim();
+    const set = {
+      weight: str(raw.weight),
+      reps: str(raw.reps),
+      rir: str(raw.rir),
+      note: str(raw.note),
+      done: raw.done === true,
+    };
+    // Legacy sets had no done flag — weight + reps meant "done".
+    if (typeof raw.done !== 'boolean' && set.weight && set.reps) set.done = true;
+    if (!set.weight && !set.reps && !set.rir && !set.note && !set.done) return null;
+    return set;
+  },
+
+  normalizeWorkoutExercise(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+    if (!name) return null;
+    // Keep exercises without sets: a workout can legitimately be archived empty.
+    const sets = Array.isArray(raw.sets) ? raw.sets.map(s => this.normalizeSet(s)).filter(Boolean) : [];
+    return {
+      id: (typeof raw.id === 'string' && raw.id) ? raw.id : uid(),
+      exerciseId: typeof raw.exerciseId === 'string' ? raw.exerciseId : null,
+      name,
+      muscleGroup: typeof raw.muscleGroup === 'string' ? raw.muscleGroup : '',
+      sets,
+      completed: raw.completed === true,
+    };
+  },
+
+  normalizeWorkout(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    if (!this.isISODate(raw.date)) return null;
+    const exercises = Array.isArray(raw.exercises)
+      ? raw.exercises.map(e => this.normalizeWorkoutExercise(e)).filter(Boolean)
+      : [];
+    if (exercises.length === 0) return null;
+    return {
+      id: (typeof raw.id === 'string' && raw.id) ? raw.id : uid(),
+      date: raw.date,
+      splitId: typeof raw.splitId === 'string' ? raw.splitId : null,
+      splitName: typeof raw.splitName === 'string' ? raw.splitName : '',
+      splitDay: typeof raw.splitDay === 'string' ? raw.splitDay : '',
+      exercises,
+    };
+  },
+
+  workoutSignature(w) {
+    const ex = w.exercises
+      .map(e => `${e.name}~${e.sets.map(s => `${s.weight}x${s.reps}`).join(',')}`)
+      .join('|');
+    return `${w.date}~${w.splitName || ''}~${w.splitDay || ''}~${ex}`;
+  },
+
+  dedupeWorkouts(list) {
+    const byId = new Set();
+    const bySig = new Set();
+    const out = [];
+    let duplicates = 0;
+    (list || []).forEach(w => {
+      if (!w) return;
+      const sig = this.workoutSignature(w);
+      if ((w.id && byId.has(w.id)) || bySig.has(sig)) { duplicates++; return; }
+      if (w.id) byId.add(w.id);
+      bySig.add(sig);
+      out.push(w);
+    });
+    return { list: out, duplicates };
+  },
+
+  normalizeExercise(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+    if (!name) return null;
+    const out = {
+      id: (typeof raw.id === 'string' && raw.id) ? raw.id : uid(),
+      name,
+      muscleGroup: typeof raw.muscleGroup === 'string' ? raw.muscleGroup : '',
+      equipment: typeof raw.equipment === 'string' ? raw.equipment : '',
+      difficulty: typeof raw.difficulty === 'string' ? raw.difficulty : '',
+      technique: typeof raw.technique === 'string' ? raw.technique : '',
+      isCustom: raw.isCustom === true,
+    };
+    ['synergists', 'alternatives'].forEach(k => {
+      if (Array.isArray(raw[k])) out[k] = raw[k].filter(x => typeof x === 'string');
+    });
+    if (typeof raw.splitDay === 'string') out.splitDay = raw.splitDay;
+    return out;
+  },
+
+  normalizeSplit(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+    if (!name) return null;
+    const days = Array.isArray(raw.days) ? raw.days.map(d => {
+      if (!d || typeof d !== 'object' || typeof d.name !== 'string' || !d.name.trim()) return null;
+      return {
+        name: d.name.trim(),
+        label: typeof d.label === 'string' ? d.label : '',
+        muscles: Array.isArray(d.muscles) ? d.muscles.filter(m => typeof m === 'string') : [],
+        exerciseIds: Array.isArray(d.exerciseIds) ? [...new Set(d.exerciseIds.filter(id => typeof id === 'string'))] : [],
+      };
+    }).filter(Boolean) : [];
+    return { id: (typeof raw.id === 'string' && raw.id) ? raw.id : uid(), name, days };
+  },
+
+  normalizeBodyWeight(raw) {
+    if (!raw || typeof raw !== 'object' || !this.isISODate(raw.date)) return null;
+    const weight = Number(raw.weight);
+    if (!Number.isFinite(weight) || weight <= 0 || weight > 500) return null;
+    return { date: raw.date, weight };
+  },
+
+  normalizeSettings(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const out = { ...this.getSettings() };
+    if (typeof raw.timerEnabled === 'boolean') out.timerEnabled = raw.timerEnabled;
+    if (raw.defaultRestTime !== undefined && Number.isFinite(Number(raw.defaultRestTime))) {
+      out.defaultRestTime = Math.max(5, Math.min(600, Number(raw.defaultRestTime)));
+    }
+    if (raw.units === 'kg' || raw.units === 'lb') out.units = raw.units;
+    return out;
+  },
+
+  normalizeDrafts(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const out = {};
+    Object.keys(raw).forEach(key => {
+      if (typeof key !== 'string' || key.length > 200) return;
+      const w = this.normalizeWorkout(raw[key]);
+      if (!w) return;
+      w.touched = true;
+      out[key] = w;
+    });
+    return out;
+  },
+
+  // Validates a backup file without touching stored data.
+  // Returns normalized sections plus how many records were skipped/deduplicated.
+  prepareImport(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return { ok: false, error: 'Файл не є JSON-бекапом застосунку.' };
+    }
+    const known = ['workouts', 'exercises', 'bodyWeight', 'splits', 'split', 'settings', 'drafts'];
+    if (!known.some(k => k in data)) {
+      return { ok: false, error: 'У файлі немає даних застосунку (очікуються workouts, exercises, splits…).' };
+    }
+
+    const sections = { workouts: null, exercises: null, bodyWeight: null, splits: null, settings: null, drafts: null };
+    const skipped = { workouts: 0, exercises: 0, bodyWeight: 0, splits: 0 };
+    const duplicates = { workouts: 0, exercises: 0, splits: 0, bodyWeight: 0 };
+
+    if (Array.isArray(data.workouts)) {
+      const norm = data.workouts.map(w => this.normalizeWorkout(w)).filter(Boolean);
+      skipped.workouts = data.workouts.length - norm.length;
+      const ded = this.dedupeWorkouts(norm);
+      duplicates.workouts = ded.duplicates;
+      sections.workouts = ded.list;
+    }
+
+    if (Array.isArray(data.exercises)) {
+      const norm = data.exercises.map(e => this.normalizeExercise(e)).filter(Boolean);
+      skipped.exercises = data.exercises.length - norm.length;
+      const ids = new Set();
+      const names = new Set();
+      const list = [];
+      norm.forEach(e => {
+        const nameKey = e.name.toLowerCase() + '~' + e.muscleGroup.toLowerCase();
+        if (ids.has(e.id) || names.has(nameKey)) { duplicates.exercises++; return; }
+        ids.add(e.id);
+        names.add(nameKey);
+        list.push(e);
+      });
+      sections.exercises = list;
+    }
+
+    if (Array.isArray(data.splits)) {
+      const norm = data.splits.map(s => this.normalizeSplit(s)).filter(Boolean);
+      skipped.splits = data.splits.length - norm.length;
+      const ids = new Set();
+      const names = new Set();
+      const list = [];
+      norm.forEach(s => {
+        const nameKey = s.name.toLowerCase();
+        if (ids.has(s.id) || names.has(nameKey)) { duplicates.splits++; return; }
+        ids.add(s.id);
+        names.add(nameKey);
+        list.push(s);
+      });
+      sections.splits = list;
+    } else if (data.split) {
+      // Backups made before splits became an array.
+      let legacy = [];
+      if (Array.isArray(data.split)) {
+        legacy = data.split;
+      } else if (typeof data.split === 'object') {
+        legacy = [{
+          id: 'default_split',
+          name: 'Мій спліт',
+          days: Object.keys(data.split).map(day => ({
+            name: day,
+            exerciseIds: Array.isArray(data.split[day]) ? data.split[day] : [],
+          })),
+        }];
+      }
+      sections.splits = legacy.map(s => this.normalizeSplit(s)).filter(Boolean);
+      skipped.splits = legacy.length - sections.splits.length;
+    }
+
+    if (Array.isArray(data.bodyWeight)) {
+      const norm = data.bodyWeight.map(b => this.normalizeBodyWeight(b)).filter(Boolean);
+      skipped.bodyWeight = data.bodyWeight.length - norm.length;
+      const byDate = new Map();
+      norm.forEach(b => {
+        if (byDate.has(b.date)) { duplicates.bodyWeight++; }
+        byDate.set(b.date, b);
+      });
+      sections.bodyWeight = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    if (data.settings !== undefined) sections.settings = this.normalizeSettings(data.settings);
+    // Import replaces stored data, so a file without drafts clears them.
+    sections.drafts = this.normalizeDrafts(data.drafts);
+
+    const provided = Object.keys(sections).filter(k => sections[k] !== null);
+    if (provided.length === 0) {
+      return { ok: false, error: 'Усі записи у файлі пошкоджені — імпорт скасовано.' };
+    }
+
+    return {
+      ok: true,
+      sections,
+      provided,
+      skipped,
+      duplicates,
+      counts: {
+        workouts: sections.workouts ? sections.workouts.length : 0,
+        exercises: sections.exercises ? sections.exercises.length : 0,
+        splits: sections.splits ? sections.splits.length : 0,
+        bodyWeight: sections.bodyWeight ? sections.bodyWeight.length : 0,
+        drafts: sections.drafts ? Object.keys(sections.drafts).length : 0,
+      },
+    };
+  },
+
+  applyImport(prepared) {
+    if (!prepared || !prepared.ok) return false;
+    const s = prepared.sections;
+    if (s.workouts) this.saveWorkouts(s.workouts);
+    if (s.exercises) this.saveExercises(s.exercises);
+    if (s.bodyWeight) this.saveBodyWeights(s.bodyWeight);
+    if (s.splits) this.saveSplits(s.splits);
+    if (s.settings) this.saveSettings(s.settings);
+    if (s.drafts) this.saveDrafts(s.drafts);
+    return true;
+  },
+
   exportAll() {
     return {
       workouts: this.getWorkouts(),
@@ -251,13 +517,9 @@ const DB = {
   },
 
   importAll(data) {
-    if (data.workouts) this.saveWorkouts(data.workouts);
-    if (data.exercises) this.saveExercises(data.exercises);
-    if (data.bodyWeight) this.saveBodyWeights(data.bodyWeight);
-    if (data.splits) this.saveSplits(data.splits);
-    else if (data.split) this.saveSplits(data.split);
-    if (data.settings) this.saveSettings(data.settings);
-    this.saveDrafts(data.drafts || {});
+    const prepared = this.prepareImport(data);
+    if (!prepared.ok) return false;
+    this.applyImport(prepared);
     return true;
   },
 };

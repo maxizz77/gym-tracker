@@ -585,7 +585,8 @@ const EXAMPLE_WORKOUTS = [
   },
 ];
 
-function initDefaultExercises() {
+function initDefaultExercises(options) {
+  const seedExamples = !options || options.seedExamples !== false;
   let exercises = DB.getExercises();
   if (exercises.length === 0) {
     DB.saveExercises(DEFAULT_EXERCISES);
@@ -605,8 +606,10 @@ function initDefaultExercises() {
   }
 
   // Seed example workouts if archive is empty
-  const workouts = DB.getWorkouts();
-  if (workouts.length === 0) {
-    DB.saveWorkouts(EXAMPLE_WORKOUTS);
+  if (seedExamples) {
+    const workouts = DB.getWorkouts();
+    if (workouts.length === 0) {
+      DB.saveWorkouts(EXAMPLE_WORKOUTS);
+    }
   }
 }
