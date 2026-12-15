@@ -2919,3 +2919,11 @@ body.dragging-active * {
 .set-type-btn.is-warmup {
   color: #ff9f0a;
 }
+
+/* === EXERCISE NOTE === */
+.exercise-note-input {
+  min-height: 52px;
+  padding: 8px 10px;
+  font-size: 0.85rem;
+  margin-top: 8px;
+}

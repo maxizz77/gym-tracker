@@ -912,6 +912,7 @@ const App = {
             <option value="4">RIR 4</option>
           </select>
         </div>
+        <textarea class="textarea exercise-note-input" rows="2" placeholder="Нотатка до вправи…" oninput="App.updateExerciseNote(${exIndex}, this.value)">${(ex.note || '').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</textarea>
         <div class="exercise-footer">
           <button class="btn" onclick="App.addSet(${exIndex})">+ Підхід</button>
           <button class="btn btn-outline" onclick="App.showRestButtons('${ex.id}')">Відпочинок</button>
@@ -1093,6 +1094,13 @@ const App = {
     this.saveUserEdit();
   },
 
+  updateExerciseNote(exIndex, value) {
+    const ex = this.currentWorkout && this.currentWorkout.exercises[exIndex];
+    if (!ex) return;
+    ex.note = value;
+    this.saveUserEdit();
+  },
+
   updateSetField(exIndex, setIdx, field, value) {
     const ex = this.currentWorkout.exercises[exIndex];
     if (!ex) return;
@@ -1171,6 +1179,7 @@ const App = {
       muscleGroup: ex.muscleGroup,
       sets: prefillSets,
       completed: false,
+      note: '',
     });
 
     this.currentWorkout.touched = true;
@@ -2646,10 +2655,12 @@ const App = {
       const doneBadge = doneCount > 0
         ? `<span class="archive-done-badge">✓ ${doneCount} з ${workTotal}</span>`
         : '';
+      const exNote = e.note ? `<div class="archive-note">Нотатка: ${e.note}</div>` : '';
       return `
         <div class="archive-exercise-block">
           <div class="archive-exercise-name">${e.name} ${doneBadge}</div>
           <div class="archive-sets">${setsStr}</div>
+          ${exNote}
           ${notes}
         </div>
       `;
@@ -2872,12 +2883,12 @@ const App = {
 
     document.getElementById('btn-export-csv').addEventListener('click', () => {
       const workouts = DB.getWorkouts();
-      let csv = 'Date,Split,Day,Exercise,Set,Weight,Reps,RIR,Note,Type\n';
+      let csv = 'Date,Split,Day,Exercise,Set,Weight,Reps,RIR,Note,Type,ExerciseNote\n';
       workouts.forEach(w => {
         if (!w.exercises) return;
         w.exercises.forEach(ex => {
           ex.sets.forEach((s, i) => {
-            csv += `"${w.date}","${w.splitName || ''}","${w.splitDay || ''}","${ex.name}",${i + 1},${s.weight || ''},${s.reps || ''},${s.rir || ''},"${(s.note || '').replace(/"/g, '""')}",${s.warmup ? '"warmup"' : '"workup"'}\n`;
+            csv += `"${w.date}","${w.splitName || ''}","${w.splitDay || ''}","${ex.name}",${i + 1},${s.weight || ''},${s.reps || ''},${s.rir || ''},"${(s.note || '').replace(/"/g, '""')}",${s.warmup ? '"warmup"' : '"workup"'},"${(ex.note || '').replace(/"/g, '""')}"\n`;
           });
         });
       });
@@ -3025,7 +3036,7 @@ const App = {
     lines.forEach(line => {
       const vals = parseLine(line);
       if (vals.length < 5) { skipped++; return; }
-      const [date, splitName, splitDay, exName, , weight, reps, rir, note, type] = vals.map(v => String(v).trim());
+      const [date, splitName, splitDay, exName, , weight, reps, rir, note, type, exNote] = vals.map(v => String(v).trim());
       if (!DB.isISODate(date) || !exName) { skipped++; return; }
 
       const key = `${date}|${splitName}|${splitDay}`;
@@ -3036,9 +3047,10 @@ const App = {
       }
       let ex = w.exercises.find(x => x.name === exName);
       if (!ex) {
-        ex = { id: uid(), exerciseId: null, name: exName, muscleGroup: '', sets: [] };
+        ex = { id: uid(), exerciseId: null, name: exName, muscleGroup: '', sets: [], note: exNote || '' };
         w.exercises.push(ex);
       }
+      if (!ex.note && exNote) ex.note = exNote;
       ex.sets.push({ weight: weight || '', reps: reps || '', rir: rir || '', note: note || '', done: false, warmup: type === 'warmup' });
     });
 

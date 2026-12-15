@@ -4,7 +4,7 @@
 const DB = {
   // Current shape of the stored data. Bump when stored records change shape
   // and add a migration step below.
-  SCHEMA_VERSION: 3,
+  SCHEMA_VERSION: 4,
 
   // Keys
   KEYS: {
@@ -35,6 +35,10 @@ const DB = {
     3() {
       // v3 adds an optional warmup flag on sets. Sets without it are
       // working sets, so legacy records need no rewriting.
+    },
+    4() {
+      // v4 adds an optional note on workout exercises. Exercises without
+      // it simply have no note, so legacy records need no rewriting.
     },
   },
 
@@ -339,6 +343,7 @@ const DB = {
       muscleGroup: typeof raw.muscleGroup === 'string' ? raw.muscleGroup : '',
       sets,
       completed: raw.completed === true,
+      note: typeof raw.note === 'string' ? raw.note.trim() : '',
     };
   },
 
