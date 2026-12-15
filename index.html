@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Спортзал</title>
-  <link rel="stylesheet" href="css/styles.css?v=41">
+  <link rel="stylesheet" href="css/styles.css?v=42">
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -122,6 +122,13 @@
 
     <div class="section-title">Активність</div>
     <div id="heatmap-container"></div>
+
+    <div class="section-title">Динаміка обсягу</div>
+    <div class="chart-card">
+      <canvas id="volume-chart"></canvas>
+      <div id="volume-chart-hint" class="chart-empty-hint hidden"></div>
+      <div id="volume-summary" class="volume-summary"></div>
+    </div>
 
     <div class="form-row">
       <div class="form-col">
@@ -258,11 +265,11 @@
 
 <!-- === SCRIPTS === -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="js/db.js?v=41"></script>
-<script src="js/exercises.js?v=41"></script>
-<script src="js/exercise-animations.js?v=41"></script>
-<script src="js/timer.js?v=41"></script>
-<script src="js/app.js?v=41"></script>
+<script src="js/db.js?v=42"></script>
+<script src="js/exercises.js?v=42"></script>
+<script src="js/exercise-animations.js?v=42"></script>
+<script src="js/timer.js?v=42"></script>
+<script src="js/app.js?v=42"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

@@ -2963,3 +2963,16 @@ body.dragging-active * {
   color: var(--text-tertiary);
   font-size: 0.75rem;
 }
+
+/* === VOLUME SUMMARY === */
+.volume-summary {
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-top: 10px;
+  line-height: 1.5;
+}
+
+.volume-summary strong {
+  color: var(--text-primary);
+}

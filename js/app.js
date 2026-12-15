@@ -2543,6 +2543,7 @@ const App = {
   renderArchiveTab() {
     this.renderArchiveSummary();
     this.renderHeatmap();
+    this.renderVolumeChart();
     this.renderArchiveFilter();
     this.renderArchiveList();
   },
@@ -2628,6 +2629,108 @@ const App = {
     html += `<div style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:16px; text-align:center;">Тренувань за місяць: <strong style="color:var(--accent);">${monthWorkouts}</strong></div>`;
 
     container.innerHTML = html;
+  },
+
+  // Weekly tonnage (working sets only) for the last 8 weeks.
+  renderVolumeChart() {
+    const canvas = document.getElementById('volume-chart');
+    const hintEl = document.getElementById('volume-chart-hint');
+    const summaryEl = document.getElementById('volume-summary');
+    if (!canvas) return;
+
+    if (this.volumeChart) {
+      this.volumeChart.destroy();
+      this.volumeChart = null;
+    }
+
+    const workouts = DB.getWorkouts();
+    const pad = n => String(n).padStart(2, '0');
+    const toISO = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+    const now = new Date();
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+
+    const weeks = [];
+    for (let i = 7; i >= 0; i--) {
+      const start = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - 7 * i);
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+      weeks.push({ start, end, startISO: toISO(start), endISO: toISO(end), volume: 0, count: 0 });
+    }
+
+    workouts.forEach(w => {
+      if (!w.date) return;
+      const wk = weeks.find(b => w.date >= b.startISO && w.date < b.endISO);
+      if (!wk) return;
+      wk.count++;
+      (w.exercises || []).forEach(ex => {
+        (ex.sets || []).forEach(s => {
+          if (s.warmup) return;
+          const weight = parseFloat(s.weight);
+          const reps = parseInt(s.reps, 10);
+          if (Number.isFinite(weight) && Number.isFinite(reps) && weight > 0 && reps > 0) {
+            wk.volume += weight * reps;
+          }
+        });
+      });
+    });
+
+    const totalCount = weeks.reduce((a, b) => a + b.count, 0);
+    const totalVolume = weeks.reduce((a, b) => a + b.volume, 0);
+
+    if (totalCount === 0) {
+      canvas.classList.add('hidden');
+      hintEl.textContent = 'За останні 8 тижнів тренувань немає.';
+      hintEl.classList.remove('hidden');
+      summaryEl.textContent = '';
+      return;
+    }
+    canvas.classList.remove('hidden');
+    hintEl.classList.add('hidden');
+
+    const fmtT = kg => kg >= 1000 ? `${(Math.round(kg / 100) / 10).toString().replace('.', ',')} т` : `${Math.round(kg)} кг`;
+    const monthShort = ['січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'черв.', 'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.'];
+    const labels = weeks.map(b => `${b.start.getDate()} ${monthShort[b.start.getMonth()]}`);
+
+    this.volumeChart = new Chart(canvas.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{
+          label: 'Тоннаж, кг',
+          data: weeks.map(b => Math.round(b.volume)),
+          backgroundColor: 'rgba(52,199,89,0.55)',
+          borderColor: '#34c759',
+          borderWidth: 1,
+          borderRadius: 6,
+        }],
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { labels: { color: '#fff', font: { size: 11 } } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const wk = weeks[ctx.dataIndex];
+                return ` ${ctx.parsed.y} кг · тренувань: ${wk.count}`;
+              },
+            },
+          },
+        },
+        scales: {
+          x: { ticks: { color: '#888', font: { size: 9 } }, grid: { color: 'rgba(255,255,255,0.06)' } },
+          y: {
+            beginAtZero: true,
+            ticks: { color: '#888', callback: v => fmtT(v) },
+            grid: { color: 'rgba(255,255,255,0.06)' },
+          },
+        },
+      },
+    });
+
+    const avg = totalCount > 0 ? Math.round(totalVolume / totalCount) : 0;
+    summaryEl.innerHTML = `За 8 тижнів: <strong>${totalCount}</strong> тренувань · тоннаж <strong>${fmtT(totalVolume)}</strong> · у середньому <strong>${fmtT(avg)}</strong> за тренування`;
   },
 
   changeCalendarMonth(delta) {
