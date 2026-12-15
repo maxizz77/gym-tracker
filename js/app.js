@@ -489,22 +489,20 @@ const App = {
       }
     }
 
-    // No saved workout — start fresh
-    const splits = DB.getSplits();
-    if (splits.length > 0) {
-      this.selectedSplitId = splits[0].id;
-      document.getElementById('workout-split-select').value = splits[0].id;
-      this.renderSplitDropdown();
-      this.renderSplitDays();
-
-      // Auto-select today or first day
-      const today = new Date().getDay();
-      const dayNames = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
-      const todayName = dayNames[today];
-      const dayIdx = splits[0].days.findIndex(d => d.name === todayName);
-      this.selectDay(dayIdx >= 0 ? dayIdx : 0);
-    } else {
+    // No saved workout — start fresh WITHOUT auto-selecting a split.
+    // Nothing is preselected until the user picks a split themselves.
+    this.selectedSplitId = null;
+    this.currentSplit = null;
+    this.currentDayIndex = null;
+    this.currentWorkout = null;
+    const splitSelect = document.getElementById('workout-split-select');
+    if (splitSelect) splitSelect.value = '';
+    this.renderSplitDropdown();
+    this.renderSplitDays();
+    if (DB.getSplits().length === 0) {
       this.renderTrainNoSplits();
+    } else {
+      this.renderTrainExercises();
     }
   },
 
@@ -1505,6 +1503,7 @@ const App = {
     // Reset workout UI
     this.currentWorkout = null;
     this.currentDayIndex = null;
+    this.currentSplit = null;
     this.selectedSplitId = null;
     document.getElementById('workout-split-select').value = '';
     this.renderSplitDropdown();
@@ -1613,7 +1612,7 @@ const App = {
       return;
     }
 
-    container.innerHTML = splits.map(split => {
+    container.innerHTML = splits.map((split, idx) => {
       const daysStr = split.days.map(d => d.label ? `${d.name} (${d.label})` : d.name).join(' / ');
       const exCount = split.days.reduce((acc, d) => acc + (d.exerciseIds ? d.exerciseIds.length : 0), 0);
       const exWord = this.pluralize(exCount, 'вправа', 'вправи', 'вправ');
@@ -1626,6 +1625,8 @@ const App = {
             </div>
             <div style="display:flex; gap:6px; align-items:center;">
               <button class="btn btn-sm btn-outline" onclick="App.startSplit('${split.id}')">Почати</button>
+              <button class="icon-btn" onclick="App.moveSplit('${split.id}', -1)" title="Перемістити вище" ${idx === 0 ? 'disabled style="opacity:.35"' : ''}>↑</button>
+              <button class="icon-btn" onclick="App.moveSplit('${split.id}', 1)" title="Перемістити нижче" ${idx === splits.length - 1 ? 'disabled style="opacity:.35"' : ''}>↓</button>
               <button class="btn btn-sm btn-ghost" onclick="App.duplicateSplit('${split.id}')" title="Дублювати">⧉</button>
               <button class="icon-btn" onclick="App.openSplitEditor('${split.id}')">✎</button>
               <button class="icon-btn danger" onclick="App.deleteSplit('${split.id}')">✕</button>
@@ -1665,6 +1666,18 @@ const App = {
     copy.name = split.name + ' (копія)';
     const splits = DB.getSplits();
     splits.push(copy);
+    DB.saveSplits(splits);
+    this.renderSplitsPage();
+    this.renderSplitSelect();
+  },
+
+  // Move a split up/down in the list order (dropdown and Splits page follow it).
+  moveSplit(splitId, delta) {
+    const splits = DB.getSplits();
+    const idx = splits.findIndex(s => s.id === splitId);
+    const target = idx + delta;
+    if (idx < 0 || target < 0 || target >= splits.length) return;
+    [splits[idx], splits[target]] = [splits[target], splits[idx]];
     DB.saveSplits(splits);
     this.renderSplitsPage();
     this.renderSplitSelect();
@@ -2285,12 +2298,12 @@ const App = {
         this.renderSplitDays();
         this.renderTrainNoSplits();
       } else {
-        this.selectedSplitId = splits[0].id;
+        // Stay neutral: no split is auto-picked after a deletion either.
         const sel = document.getElementById('workout-split-select');
-        if (sel) sel.value = this.selectedSplitId;
+        if (sel) sel.value = '';
         this.renderSplitDropdown();
         this.renderSplitDays();
-        this.selectDay(0);
+        this.renderTrainExercises();
       }
     }
   },
