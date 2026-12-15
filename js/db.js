@@ -2,6 +2,10 @@
 // Centralized data management with localStorage persistence
 
 const DB = {
+  // Current shape of the stored data. Bump when stored records change shape
+  // and add a migration step below.
+  SCHEMA_VERSION: 2,
+
   // Keys
   KEYS: {
     WORKOUTS: 'gym_workouts',
@@ -11,6 +15,59 @@ const DB = {
     SETTINGS: 'gym_settings',
     // Unfinished workouts stashed per split day (key: splitId + '::' + dayName)
     DRAFT: 'gym_workout_drafts',
+    SCHEMA: 'gym_schema_version',
+  },
+
+  // Ordered migrations: MIGRATIONS[2] upgrades v1 data to v2.
+  MIGRATIONS: {
+    2() {
+      // v2 introduced array splits, done flags and per-day workout drafts.
+      this.migrateSplitFormat();
+      const drafts = this.get(this.KEYS.DRAFT, null);
+      if (drafts !== null && (typeof drafts !== 'object' || Array.isArray(drafts))) {
+        this.saveDrafts({});
+      }
+      const workouts = this.get(this.KEYS.WORKOUTS, null);
+      if (workouts !== null && !Array.isArray(workouts)) this.saveWorkouts([]);
+      const exercises = this.get(this.KEYS.EXERCISES, null);
+      if (exercises !== null && !Array.isArray(exercises)) this.saveExercises([]);
+    },
+  },
+
+  // Missing key means data written before versioning (schema 1).
+  getSchemaVersion() {
+    const raw = this.get(this.KEYS.SCHEMA, null);
+    const n = parseInt(raw, 10);
+    return Number.isFinite(n) && n > 0 ? n : 1;
+  },
+
+  setSchemaVersion(version) {
+    return this.set(this.KEYS.SCHEMA, version);
+  },
+
+  // Runs pending migrations once. Never touches data from a newer schema:
+  // an older build must not corrupt records it does not understand.
+  migrateSchema() {
+    const from = this.getSchemaVersion();
+    if (from > this.SCHEMA_VERSION) {
+      console.warn(`Data schema v${from} is newer than app schema v${this.SCHEMA_VERSION}. Skipping migration.`);
+      return { from, to: from, migrated: false, newer: true };
+    }
+    if (from === this.SCHEMA_VERSION) {
+      return { from, to: from, migrated: false, newer: false };
+    }
+    for (let v = from + 1; v <= this.SCHEMA_VERSION; v++) {
+      const step = this.MIGRATIONS[v];
+      if (!step) continue;
+      try {
+        step.call(this);
+      } catch (e) {
+        console.error(`Schema migration to v${v} failed:`, e);
+        return { from, to: v - 1, migrated: v - 1 > from, newer: false, error: e };
+      }
+    }
+    this.setSchemaVersion(this.SCHEMA_VERSION);
+    return { from, to: this.SCHEMA_VERSION, migrated: true, newer: false };
   },
 
   // --- Generic helpers ---
@@ -390,6 +447,13 @@ const DB = {
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
       return { ok: false, error: 'Файл не є JSON-бекапом застосунку.' };
     }
+    const fileVersion = Number(data.schemaVersion);
+    if (Number.isFinite(fileVersion) && fileVersion > this.SCHEMA_VERSION) {
+      return {
+        ok: false,
+        error: `Файл створено новішою версією застосунку (схема ${fileVersion}). Онови застосунок і спробуй ще раз.`,
+      };
+    }
     const known = ['workouts', 'exercises', 'bodyWeight', 'splits', 'split', 'settings', 'drafts'];
     if (!known.some(k => k in data)) {
       return { ok: false, error: 'У файлі немає даних застосунку (очікуються workouts, exercises, splits…).' };
@@ -482,6 +546,7 @@ const DB = {
       provided,
       skipped,
       duplicates,
+      fromVersion: Number.isFinite(fileVersion) ? fileVersion : 1,
       counts: {
         workouts: sections.workouts ? sections.workouts.length : 0,
         exercises: sections.exercises ? sections.exercises.length : 0,
@@ -501,11 +566,13 @@ const DB = {
     if (s.splits) this.saveSplits(s.splits);
     if (s.settings) this.saveSettings(s.settings);
     if (s.drafts) this.saveDrafts(s.drafts);
+    this.setSchemaVersion(this.SCHEMA_VERSION);
     return true;
   },
 
   exportAll() {
     return {
+      schemaVersion: this.SCHEMA_VERSION,
       workouts: this.getWorkouts(),
       exercises: this.getExercises(),
       bodyWeight: this.getBodyWeights(),

@@ -19,6 +19,7 @@ const App = {
   currentExerciseName: null,
 
   init() {
+    const schema = DB.migrateSchema();
     initDefaultExercises();
     DB.migrateSplitFormat();
     this.repairSplitData();
@@ -35,6 +36,10 @@ const App = {
     this.bindTimer();
     this.bindModal();
     this.initTrainTab();
+
+    if (schema.newer) {
+      this.showToast(`Дані створено новішою версією застосунку (схема ${schema.from}). Онови застосунок.`);
+    }
 
     // Safety net: never lose the last keystrokes if the page is closed/hidden.
     window.addEventListener('pagehide', () => this.autosaveWorkout());
@@ -1403,16 +1408,14 @@ const App = {
     this.autosaveWorkout();
   },
 
-  notifyWorkoutRestored(workout) {
+  showToast(text) {
     const existing = document.getElementById('app-toast');
     if (existing) existing.remove();
 
     const el = document.createElement('div');
     el.id = 'app-toast';
     el.className = 'app-toast';
-    el.textContent = workout && workout.splitDay
-      ? `Тренування відновлено · ${workout.splitDay}`
-      : 'Тренування відновлено';
+    el.textContent = text;
     document.body.appendChild(el);
 
     requestAnimationFrame(() => el.classList.add('visible'));
@@ -1420,6 +1423,12 @@ const App = {
       el.classList.remove('visible');
       setTimeout(() => el.remove(), 300);
     }, 4000);
+  },
+
+  notifyWorkoutRestored(workout) {
+    this.showToast(workout && workout.splitDay
+      ? `Тренування відновлено · ${workout.splitDay}`
+      : 'Тренування відновлено');
   },
 
   finishWorkout() {
@@ -2862,6 +2871,7 @@ const App = {
       if (confirm('Усі дані будуть видалені! Підтвердити?')) {
         Object.values(DB.KEYS).forEach(k => localStorage.removeItem(k));
         localStorage.removeItem('gym_current_workout');
+        DB.setSchemaVersion(DB.SCHEMA_VERSION);
         this.currentWorkout = null;
         this.currentDayIndex = null;
         this.selectedSplitId = null;
