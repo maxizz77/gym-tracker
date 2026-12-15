@@ -1144,6 +1144,13 @@ const App = {
   },
 
   removeExercise(exIndex) {
+    const ex = this.currentWorkout && this.currentWorkout.exercises[exIndex];
+    if (!ex) return;
+    const hasData = Array.isArray(ex.sets) && ex.sets.some(s => this.isSetDone(s) || s.weight || s.reps || s.rir || s.note);
+    const msg = hasData
+      ? `Видалити «${ex.name}» з тренування?\nУсі введені підходи цієї вправи буде втрачено.`
+      : `Видалити «${ex.name}» з тренування?`;
+    if (!confirm(msg)) return;
     this.currentWorkout.exercises.splice(exIndex, 1);
     this.currentWorkout.touched = true;
     this.renderTrainExercises();
@@ -2158,15 +2165,44 @@ const App = {
   },
 
   deleteSplit(id) {
-    if (!confirm('Видалити цей спліт?')) return;
+    const split = DB.getSplitById(id);
+    const name = split ? split.name : 'цей спліт';
+    if (!confirm(`Видалити спліт «${name}»?\nЙого дні та налаштування вправ буде втрачено.`)) return;
+
     const splits = DB.getSplits().filter(s => s.id !== id);
     DB.saveSplits(splits);
+
+    // Drop unfinished-workout drafts that belong to the deleted split.
+    const drafts = DB.getDrafts();
+    let draftsChanged = false;
+    Object.keys(drafts).forEach(key => {
+      if (key.indexOf(id + '::') === 0) { delete drafts[key]; draftsChanged = true; }
+    });
+    if (draftsChanged) DB.saveDrafts(drafts);
+
+    // An active workout of the deleted split is no longer valid.
+    if (this.currentWorkout && this.currentWorkout.splitId === id) {
+      this.currentWorkout = null;
+      this.currentDayIndex = null;
+      localStorage.removeItem('gym_current_workout');
+    }
+
     this.renderSplitsPage();
     this.renderSplitSelect();
     if (this.selectedSplitId === id) {
       this.selectedSplitId = null;
       this.currentSplit = null;
-      this.renderTrainNoSplits();
+      if (splits.length === 0) {
+        this.renderSplitDays();
+        this.renderTrainNoSplits();
+      } else {
+        this.selectedSplitId = splits[0].id;
+        const sel = document.getElementById('workout-split-select');
+        if (sel) sel.value = this.selectedSplitId;
+        this.renderSplitDropdown();
+        this.renderSplitDays();
+        this.selectDay(0);
+      }
     }
   },
 
@@ -2597,7 +2633,11 @@ const App = {
   },
 
   deleteWorkout(id) {
-    if (confirm('Видалити це тренування?')) {
+    const w = DB.getWorkoutById(id);
+    const label = w
+      ? [formatDate(w.date), w.splitDay].filter(Boolean).join(' · ')
+      : 'це тренування';
+    if (confirm(`Видалити тренування за ${label}?\nДію не можна скасувати.`)) {
       DB.deleteWorkout(id);
       this.renderArchiveTab();
     }
@@ -2756,9 +2796,12 @@ const App = {
   },
 
   deleteCustomExercise(id) {
-    if (confirm('Видалити цю вправу?')) {
+    const ex = DB.getExercises().find(e => e.id === id);
+    const name = ex ? ex.name : 'цю вправу';
+    if (confirm(`Видалити вправу «${name}» з довідника?\nІсторія тренувань залишиться, але вправа зникне зі списків вибору.`)) {
       DB.deleteExercise(id);
       this.renderGuideTab();
+      this.renderSplitSelect();
     }
   },
 
