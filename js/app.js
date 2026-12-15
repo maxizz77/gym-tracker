@@ -1492,8 +1492,7 @@ const App = {
     localStorage.removeItem('gym_current_workout');
     DB.removeDraft(finishedKey);
 
-    this.checkPRs();
-    alert('Тренування збережено!');
+    const newRecords = this.checkPRs();
 
     // Reset workout UI
     this.currentWorkout = null;
@@ -1503,33 +1502,67 @@ const App = {
     this.renderSplitDropdown();
     this.renderSplitDays();
     this.renderTrainExercises();
+
+    if (newRecords.length > 0) {
+      this.showPRCelebration(newRecords);
+    } else {
+      alert('Тренування збережено!');
+    }
   },
 
+  // Best finished set per exercise vs the previous best 1RM.
+  // Only beats against an existing history count as records.
   checkPRs() {
-    if (!this.currentWorkout) return;
-    const workouts = DB.getWorkouts();
+    if (!this.currentWorkout) return [];
+    const history = DB.getWorkouts().slice(0, -1); // just-finished workout is last
+    const records = [];
+
     this.currentWorkout.exercises.forEach(ex => {
-      ex.sets.forEach(set => {
-        if (!set.weight || !set.reps || set.warmup) return;
-        const current1RM = calc1RM(parseFloat(set.weight), parseInt(set.reps));
-        let max1RM = 0;
-        workouts.slice(0, -1).forEach(w => {
-          if (!w.exercises) return;
-          const prevEx = w.exercises.find(e => e.name === ex.name);
-          if (prevEx && prevEx.sets) {
-            prevEx.sets.forEach(s => {
-              if (!s.warmup && s.weight && s.reps) {
-                const rm = calc1RM(parseFloat(s.weight), parseInt(s.reps));
-                if (rm > max1RM) max1RM = rm;
-              }
-            });
-          }
+      let prevMax = 0;
+      let hasHistory = false;
+      history.forEach(w => {
+        if (!w.exercises) return;
+        const prevEx = w.exercises.find(e => e.name === ex.name);
+        if (!prevEx || !prevEx.sets) return;
+        prevEx.sets.forEach(s => {
+          if (s.warmup || !s.weight || !s.reps) return;
+          const rm = calc1RM(parseFloat(s.weight), parseInt(s.reps, 10));
+          hasHistory = true;
+          if (rm > prevMax) prevMax = rm;
         });
-        if (current1RM > max1RM && current1RM > 0) {
-          console.log(`PR: ${ex.name} — ${set.weight}кг × ${set.reps} (1RM: ${current1RM})`);
-        }
       });
+      if (!hasHistory || prevMax <= 0) return;
+
+      let best = null;
+      ex.sets.forEach(set => {
+        if (set.warmup || !set.weight || !set.reps) return;
+        const rm = calc1RM(parseFloat(set.weight), parseInt(set.reps, 10));
+        if (!best || rm > best.rm) best = { weight: set.weight, reps: set.reps, rm };
+      });
+      if (best && best.rm > prevMax) {
+        records.push({ name: ex.name, weight: best.weight, reps: best.reps, rm: best.rm, prevMax });
+      }
     });
+
+    return records;
+  },
+
+  showPRCelebration(records) {
+    const fmt = v => String(Math.round(v * 10) / 10).replace('.', ',');
+    const items = records.map(r => `
+      <div class="pr-celebration-item">
+        <div class="pr-celebration-name">${r.name}</div>
+        <div class="pr-celebration-val">${r.weight} кг × ${r.reps}</div>
+        <div class="pr-celebration-sub">1RM ${fmt(r.rm)} кг · було ${fmt(r.prevMax)} кг</div>
+      </div>`).join('');
+
+    this.openModal(`
+      <div class="modal-title">★ Нові рекорди</div>
+      <div class="pr-celebration-list">${items}</div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" onclick="App.closeModal()">Чудово</button>
+      </div>
+    `);
   },
 
   // === TIMER ===

@@ -2927,3 +2927,39 @@ body.dragging-active * {
   font-size: 0.85rem;
   margin-top: 8px;
 }
+
+/* === PR CELEBRATION === */
+.pr-celebration-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.pr-celebration-item {
+  background: linear-gradient(135deg, rgba(52, 199, 89, 0.2), rgba(52, 199, 89, 0.08));
+  border: 1px solid rgba(52, 199, 89, 0.25);
+  border-radius: var(--radius);
+  padding: 12px;
+  text-align: center;
+}
+
+.pr-celebration-name {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pr-celebration-val {
+  color: var(--accent);
+  font-size: 1.35rem;
+  font-weight: 800;
+  margin: 2px 0;
+}
+
+.pr-celebration-sub {
+  color: var(--text-tertiary);
+  font-size: 0.75rem;
+}
