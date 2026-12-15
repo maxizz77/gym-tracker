@@ -1612,21 +1612,20 @@ const App = {
       return;
     }
 
-    container.innerHTML = splits.map((split, idx) => {
+    container.innerHTML = splits.map(split => {
       const daysStr = split.days.map(d => d.label ? `${d.name} (${d.label})` : d.name).join(' / ');
       const exCount = split.days.reduce((acc, d) => acc + (d.exerciseIds ? d.exerciseIds.length : 0), 0);
       const exWord = this.pluralize(exCount, 'вправа', 'вправи', 'вправ');
       return `
-        <div class="split-card">
+        <div class="split-card" data-ex-id="${split.id}">
           <div class="split-card-header">
+            <span class="drag-handle" title="Утримуйте, щоб перемістити">⠿</span>
             <div>
               <div class="split-card-title">${split.name}</div>
               <div class="split-card-days">${daysStr}</div>
             </div>
             <div style="display:flex; gap:6px; align-items:center;">
               <button class="btn btn-sm btn-outline" onclick="App.startSplit('${split.id}')">Почати</button>
-              <button class="icon-btn" onclick="App.moveSplit('${split.id}', -1)" title="Перемістити вище" ${idx === 0 ? 'disabled style="opacity:.35"' : ''}>↑</button>
-              <button class="icon-btn" onclick="App.moveSplit('${split.id}', 1)" title="Перемістити нижче" ${idx === splits.length - 1 ? 'disabled style="opacity:.35"' : ''}>↓</button>
               <button class="btn btn-sm btn-ghost" onclick="App.duplicateSplit('${split.id}')" title="Дублювати">⧉</button>
               <button class="icon-btn" onclick="App.openSplitEditor('${split.id}')">✎</button>
               <button class="icon-btn danger" onclick="App.deleteSplit('${split.id}')">✕</button>
@@ -1636,6 +1635,7 @@ const App = {
         </div>
       `;
     }).join('');
+    this.bindSplitsPageDrag();
   },
 
   pluralize(n, one, few, many) {
@@ -1671,14 +1671,32 @@ const App = {
     this.renderSplitSelect();
   },
 
-  // Move a split up/down in the list order (dropdown and Splits page follow it).
-  moveSplit(splitId, delta) {
+  // Drag-reorder splits by their ⠿ handle (same engine as workout exercises).
+  bindSplitsPageDrag() {
+    const list = document.getElementById('splits-list');
+    if (!list) return;
+    this.enableDragList(list, {
+      itemSelector: '.split-card',
+      handleSelector: '.drag-handle',
+      longPressSelector: '.split-card-header',
+      longPressDelay: 280,
+      onDrop: (ids) => this.reorderSplits(ids),
+    });
+  },
+
+  reorderSplits(ids) {
     const splits = DB.getSplits();
-    const idx = splits.findIndex(s => s.id === splitId);
-    const target = idx + delta;
-    if (idx < 0 || target < 0 || target >= splits.length) return;
-    [splits[idx], splits[target]] = [splits[target], splits[idx]];
-    DB.saveSplits(splits);
+    const byId = new Map();
+    splits.forEach(s => byId.set(String(s.id), s));
+    const ordered = [];
+    ids.forEach(id => {
+      const s = byId.get(String(id));
+      if (s) { ordered.push(s); byId.delete(String(id)); }
+    });
+    // Keep any split that somehow wasn't represented in the DOM.
+    byId.forEach(s => ordered.push(s));
+    if (ordered.length !== splits.length) return;
+    DB.saveSplits(ordered);
     this.renderSplitsPage();
     this.renderSplitSelect();
   },

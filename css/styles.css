@@ -3079,3 +3079,12 @@ body.dragging-active * {
 .guide-fav-btn.active {
   color: #ffd60a;
 }
+
+/* === SPLIT CARD DRAG HANDLE === */
+.split-card-header > .drag-handle {
+  margin-right: 8px;
+}
+
+.split-card-header > div:first-of-type {
+  margin-right: auto;
+}
