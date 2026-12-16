@@ -430,16 +430,21 @@ const App = {
     return {
       text: light ? '#141417' : '#ffffff',
       ticks: light ? '#8a8a93' : '#888888',
-      grid: light ? 'rgba(0,0,0,0.07)' : cc.grid,
+      grid: light ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.06)',
     };
+  },
+
+  syncSegControl(id, value) {
+    document.querySelectorAll('#' + id + ' .seg-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.value === value);
+    });
   },
 
   loadSettings() {
     const settings = DB.getSettings();
     document.getElementById('setting-timer-enabled').checked = settings.timerEnabled;
-    document.getElementById('setting-units').value = settings.units;
-    const themeSelect = document.getElementById('setting-theme');
-    if (themeSelect) themeSelect.value = settings.theme === 'light' ? 'light' : 'dark';
+    this.syncSegControl('setting-units-seg', settings.units === 'lbs' ? 'lbs' : 'kg');
+    this.syncSegControl('setting-theme-seg', settings.theme === 'light' ? 'light' : 'dark');
   },
 
   // === MODAL ===
@@ -3208,17 +3213,23 @@ const App = {
       DB.saveSettings(settings);
     });
 
-    document.getElementById('setting-theme').addEventListener('change', (e) => {
-      const settings = DB.getSettings();
-      settings.theme = e.target.value === 'light' ? 'light' : 'dark';
-      DB.saveSettings(settings);
-      this.applyTheme(settings.theme);
+    document.querySelectorAll('#setting-theme-seg .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const settings = DB.getSettings();
+        settings.theme = btn.dataset.value === 'light' ? 'light' : 'dark';
+        DB.saveSettings(settings);
+        this.applyTheme(settings.theme);
+        this.syncSegControl('setting-theme-seg', settings.theme);
+      });
     });
 
-    document.getElementById('setting-units').addEventListener('change', (e) => {
-      const settings = DB.getSettings();
-      settings.units = e.target.value;
-      DB.saveSettings(settings);
+    document.querySelectorAll('#setting-units-seg .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const settings = DB.getSettings();
+        settings.units = btn.dataset.value;
+        DB.saveSettings(settings);
+        this.syncSegControl('setting-units-seg', settings.units);
+      });
     });
 
     document.getElementById('btn-export-json').addEventListener('click', () => {

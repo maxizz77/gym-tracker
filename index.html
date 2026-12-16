@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Спортзал</title>
-  <link rel="stylesheet" href="css/styles.css?v=51">
+  <link rel="stylesheet" href="css/styles.css?v=52">
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -175,10 +175,10 @@
           <div class="settings-label">Тема</div>
           <div class="settings-desc">Темна або світла</div>
         </div>
-        <select class="select" id="setting-theme" style="width: auto;">
-          <option value="dark">Темна</option>
-          <option value="light">Світла</option>
-        </select>
+        <div class="seg-control" id="setting-theme-seg">
+          <button type="button" class="seg-btn" data-value="dark">Темна</button>
+          <button type="button" class="seg-btn" data-value="light">Світла</button>
+        </div>
       </div>
       <div class="settings-row">
         <div>
@@ -195,10 +195,10 @@
           <div class="settings-label">Одиниці виміру</div>
           <div class="settings-desc">Вага в тренуваннях</div>
         </div>
-        <select class="select" id="setting-units" style="width: auto;">
-          <option value="kg">кг</option>
-          <option value="lbs">lbs</option>
-        </select>
+        <div class="seg-control" id="setting-units-seg">
+          <button type="button" class="seg-btn" data-value="kg">кг</button>
+          <button type="button" class="seg-btn" data-value="lbs">lbs</button>
+        </div>
       </div>
     </div>
 
@@ -286,11 +286,11 @@
 
 <!-- === SCRIPTS === -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="js/db.js?v=51"></script>
-<script src="js/exercises.js?v=51"></script>
-<script src="js/exercise-animations.js?v=51"></script>
-<script src="js/timer.js?v=51"></script>
-<script src="js/app.js?v=51"></script>
+<script src="js/db.js?v=52"></script>
+<script src="js/exercises.js?v=52"></script>
+<script src="js/exercise-animations.js?v=52"></script>
+<script src="js/timer.js?v=52"></script>
+<script src="js/app.js?v=52"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
