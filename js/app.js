@@ -1574,19 +1574,66 @@ const App = {
     if (changed) DB.saveDrafts(drafts);
   },
 
+  setSaveIndicator(state, text) {
+    const el = document.getElementById('save-indicator');
+    if (!el) return;
+    el.className = 'save-indicator' + (state ? ' is-' + state : ' hidden');
+    el.textContent = text || '';
+  },
+
+  markSaving() {
+    if (this._saveError) return;
+    clearTimeout(this._saveSavedTimer);
+    this.setSaveIndicator('saving', 'Збереження…');
+    clearTimeout(this._saveSavingTimer);
+    this._saveSavingTimer = setTimeout(() => {
+      if (!this._saveError) this.setSaveIndicator(null, '');
+    }, 250);
+  },
+
+  markSaved() {
+    this._saveError = false;
+    this._lastSaveErrorToastAt = 0;
+    clearTimeout(this._saveSavingTimer);
+    this.setSaveIndicator('saved', '✓ Збережено');
+    clearTimeout(this._saveSavedTimer);
+    this._saveSavedTimer = setTimeout(() => this.setSaveIndicator(null, ''), 2000);
+  },
+
+  onStorageError(key, err) {
+    console.error('Storage save failed:', key, err);
+    this._saveError = true;
+    clearTimeout(this._saveSavingTimer);
+    clearTimeout(this._saveSavedTimer);
+    this.setSaveIndicator('error', 'Помилка збереження');
+    const now = Date.now();
+    if (!this._lastSaveErrorToastAt || now - this._lastSaveErrorToastAt > 30000) {
+      this._lastSaveErrorToastAt = now;
+      this.showToast('Помилка збереження! Зробіть резервну копію в Налаштуваннях (Експорт JSON).');
+    }
+  },
+
   autosaveWorkout() {
-    if (!this.currentWorkout) return;
-    if (this.currentWorkout.touched !== true) return;
+    if (!this.currentWorkout) return true;
+    if (this.currentWorkout.touched !== true) return true;
+    this.markSaving();
+    let ok = true;
     try {
       // "Last active workout" — restored on the next app load.
       localStorage.setItem('gym_current_workout', JSON.stringify(this.currentWorkout));
-      // Per-day draft — restored when the user switches back to this day.
-      if (this.currentWorkout.splitId && this.currentWorkout.splitDay) {
-        DB.saveDraft(this.draftKey(this.currentWorkout.splitId, this.currentWorkout.splitDay), this.currentWorkout);
-      }
     } catch (e) {
       console.error('Autosave failed:', e);
+      ok = false;
     }
+    // Per-day draft — restored when the user switches back to this day.
+    if (this.currentWorkout.splitId && this.currentWorkout.splitDay) {
+      if (!DB.saveDraft(this.draftKey(this.currentWorkout.splitId, this.currentWorkout.splitDay), this.currentWorkout)) {
+        ok = false;
+      }
+    }
+    if (ok) this.markSaved();
+    else this.onStorageError('gym_current_workout', null);
+    return ok;
   },
 
   // Mark the workout as edited by the user and persist it right away.

@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Спортзал</title>
-  <link rel="stylesheet" href="css/styles.css?v=57">
+  <link rel="stylesheet" href="css/styles.css?v=58">
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -47,6 +47,7 @@
     <div class="workout-progress" id="workout-progress">
       <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
       <div class="workout-elapsed hidden" id="workout-elapsed">0:00</div>
+      <div class="save-indicator hidden" id="save-indicator"></div>
       <div class="progress-text" id="progress-text">0 з 0</div>
     </div>
 
@@ -319,11 +320,11 @@
 
 <!-- === SCRIPTS === -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="js/db.js?v=57"></script>
-<script src="js/exercises.js?v=57"></script>
-<script src="js/exercise-animations.js?v=57"></script>
-<script src="js/timer.js?v=57"></script>
-<script src="js/app.js?v=57"></script>
+<script src="js/db.js?v=58"></script>
+<script src="js/exercises.js?v=58"></script>
+<script src="js/exercise-animations.js?v=58"></script>
+<script src="js/timer.js?v=58"></script>
+<script src="js/app.js?v=58"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

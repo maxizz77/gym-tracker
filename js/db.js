@@ -99,6 +99,12 @@ const DB = {
       return true;
     } catch (e) {
       console.error('DB.set error:', key, e);
+      // Surface storage failures to the user (quota, private mode, ...).
+      try {
+        if (typeof window !== 'undefined' && window.App && typeof App.onStorageError === 'function') {
+          App.onStorageError(key, e);
+        }
+      } catch (hookErr) { /* never let the hook break saving */ }
       return false;
     }
   },

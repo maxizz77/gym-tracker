@@ -3246,3 +3246,23 @@ body.dragging-active * {
   justify-content: space-between;
   gap: 8px;
 }
+
+/* === SAVE INDICATOR === */
+.save-indicator {
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.save-indicator.is-saving {
+  color: var(--text-tertiary);
+}
+
+.save-indicator.is-saved {
+  color: var(--accent);
+}
+
+.save-indicator.is-error {
+  color: var(--danger);
+}
