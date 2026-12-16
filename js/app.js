@@ -889,6 +889,7 @@ const App = {
     if (fab) fab.classList.add('visible');
     this.bindTrainExerciseDrag();
     this.updateProgress();
+    document.querySelectorAll('.exercise-note-input').forEach(el => this.autoGrowTextarea(el));
     this.autosaveWorkout();
   },
 
@@ -1143,7 +1144,7 @@ const App = {
             <option value="4">RIR 4</option>
           </select>
         </div>
-        <textarea class="textarea exercise-note-input" rows="2" placeholder="Нотатка до вправи…" oninput="App.updateExerciseNote(${exIndex}, this.value)">${(ex.note || '').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</textarea>
+        <textarea class="textarea exercise-note-input" rows="2" placeholder="Нотатка до вправи…" oninput="App.updateExerciseNote(${exIndex}, this)">${(ex.note || '').replace(/&/g, '&amp;').replace(/</g, '&lt;')}</textarea>
         <div class="exercise-footer">
           <button class="btn" onclick="App.addSet(${exIndex})">+ Підхід</button>
           <button class="btn btn-outline" onclick="App.showRestButtons('${ex.id}')">Відпочинок</button>
@@ -1227,14 +1228,7 @@ const App = {
             <span class="stepper-unit">×</span>
           </div>
         </div>
-        <select class="set-rir-compact" onchange="App.updateSetField(${exIndex}, ${setIdx}, 'rir', this.value)">
-          <option value="">RIR</option>
-          <option value="0" ${set.rir === '0' ? 'selected' : ''}>0</option>
-          <option value="1" ${set.rir === '1' ? 'selected' : ''}>1</option>
-          <option value="2" ${set.rir === '2' ? 'selected' : ''}>2</option>
-          <option value="3" ${set.rir === '3' ? 'selected' : ''}>3</option>
-          <option value="4" ${set.rir === '4' ? 'selected' : ''}>4</option>
-        </select>
+        <button type="button" class="set-rir-btn ${set.rir ? 'has-value' : ''}" onclick="App.cycleSetRir(${exIndex}, ${setIdx}, this)" title="RIR — натисніть, щоб змінити">${set.rir !== '' && set.rir != null ? set.rir : 'RIR'}</button>
         <div class="set-actions-compact">
           <button type="button" class="set-check-btn ${isDone ? 'checked' : ''}" onclick="App.toggleSetDone(${exIndex}, ${setIdx})" title="Виконано">✓</button>
           <button type="button" class="set-delete-btn" onclick="App.deleteSet(${exIndex}, ${setIdx})" title="Видалити підхід">✕</button>
@@ -1343,10 +1337,36 @@ const App = {
     this.saveUserEdit();
   },
 
-  updateExerciseNote(exIndex, value) {
+  autoGrowTextarea(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    const max = 160;
+    el.style.height = Math.min(el.scrollHeight, max) + 'px';
+    el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden';
+  },
+
+  updateExerciseNote(exIndex, el) {
     const ex = this.currentWorkout && this.currentWorkout.exercises[exIndex];
     if (!ex) return;
-    ex.note = value;
+    const isEl = el && typeof el === 'object';
+    ex.note = isEl ? el.value : el;
+    if (isEl) this.autoGrowTextarea(el);
+    this.saveUserEdit();
+  },
+
+  cycleSetRir(exIndex, setIdx, btn) {
+    const ex = this.currentWorkout && this.currentWorkout.exercises[exIndex];
+    const set = ex && ex.sets[setIdx];
+    if (!set) return;
+    const order = ['', '0', '1', '2', '3', '4'];
+    const cur = (set.rir === null || set.rir === undefined) ? '' : String(set.rir);
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    set.rir = next;
+    set._edited = true;
+    if (btn) {
+      btn.textContent = next === '' ? 'RIR' : next;
+      btn.classList.toggle('has-value', next !== '');
+    }
     this.saveUserEdit();
   },
 
@@ -2829,6 +2849,20 @@ const App = {
       this.renderExerciseChart(e.target.value);
     });
 
+    const progressTrigger = document.getElementById('progress-exercise-trigger');
+    if (progressTrigger) {
+      progressTrigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.toggleProgressExerciseMenu();
+      });
+    }
+    document.addEventListener('click', (e) => {
+      const menu = document.getElementById('progress-exercise-menu');
+      if (!menu || menu.classList.contains('hidden')) return;
+      const wrap = menu.closest('.progress-select-wrap');
+      if (wrap && !wrap.contains(e.target)) this.closeProgressExerciseMenu();
+    });
+
     document.getElementById('btn-add-body-weight').addEventListener('click', () => {
       const weight = parseFloat(document.getElementById('body-weight-input').value);
       const date = document.getElementById('body-weight-date').value || todayISO();
@@ -2840,6 +2874,42 @@ const App = {
       document.getElementById('body-weight-input').value = '';
       this.renderBodyWeightChart();
     });
+  },
+
+  syncProgressExerciseLabel(value) {
+    const label = document.getElementById('progress-exercise-label');
+    if (!label) return;
+    label.textContent = value || '— Оберіть вправу —';
+    label.classList.toggle('placeholder', !value);
+  },
+
+  selectProgressExercise(name) {
+    const select = document.getElementById('progress-exercise-select');
+    if (select) select.value = name || '';
+    this.syncProgressExerciseLabel(select ? select.value : '');
+    document.querySelectorAll('#progress-exercise-menu .split-select-option[data-name]').forEach(o => {
+      o.classList.toggle('selected', o.dataset.name === (select ? select.value : ''));
+    });
+    this.renderExerciseChart(select ? select.value : '');
+  },
+
+  toggleProgressExerciseMenu() {
+    const menu = document.getElementById('progress-exercise-menu');
+    const trigger = document.getElementById('progress-exercise-trigger');
+    if (!menu || !trigger) return;
+    if (menu.classList.contains('hidden')) {
+      menu.classList.remove('hidden');
+      trigger.classList.add('open');
+    } else {
+      this.closeProgressExerciseMenu();
+    }
+  },
+
+  closeProgressExerciseMenu() {
+    const menu = document.getElementById('progress-exercise-menu');
+    const trigger = document.getElementById('progress-exercise-trigger');
+    if (menu) menu.classList.add('hidden');
+    if (trigger) trigger.classList.remove('open');
   },
 
   renderProgressTab() {
@@ -2899,6 +2969,32 @@ const App = {
       });
       select.appendChild(og);
     }
+
+    // Mirror the native select into the custom dropdown menu.
+    const progressMenu = document.getElementById('progress-exercise-menu');
+    if (progressMenu) {
+      const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+      let menuHtml = '';
+      const appendGroup = (label, names) => {
+        if (!names || !names.length) return;
+        menuHtml += `<div class="split-select-group">${label}</div>` + names.map(name =>
+          `<div class="split-select-option" data-name="${esc(name)}"><span>${name}</span></div>`
+        ).join('');
+      };
+      groupOrder.forEach(g => {
+        const names = groups.get(g);
+        if (names) appendGroup(g, [...names].sort((a, b) => a.localeCompare(b, 'uk')));
+      });
+      if (extras.size > 0) appendGroup('Інші', [...extras].sort((a, b) => a.localeCompare(b, 'uk')));
+      progressMenu.innerHTML = menuHtml || '<div class="split-select-option" style="color:var(--text-tertiary);cursor:default">Немає вправ</div>';
+      progressMenu.querySelectorAll('.split-select-option[data-name]').forEach(opt => {
+        opt.addEventListener('click', () => {
+          this.selectProgressExercise(opt.dataset.name);
+          this.closeProgressExerciseMenu();
+        });
+      });
+    }
+    this.syncProgressExerciseLabel(select.value);
 
     this.renderBodyWeightChart();
     this.renderTopExercises();
@@ -2987,9 +3083,7 @@ const App = {
   selectProgressExerciseByIndex(idx) {
     const item = this._topExercises && this._topExercises[idx];
     if (!item) return;
-    const select = document.getElementById('progress-exercise-select');
-    if (select) select.value = item.name;
-    this.renderExerciseChart(item.name);
+    this.selectProgressExercise(item.name);
     const chartCard = document.getElementById('exercise-chart-container');
     if (chartCard && chartCard.parentElement) {
       chartCard.parentElement.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -3426,10 +3520,7 @@ const App = {
             <button type="button" class="set-num-compact set-type-btn ${isWarmup ? 'is-warmup' : ''}" onclick="App.toggleArchiveWarmup(${exIdx}, ${setIdx})" title="${isWarmup ? 'Розминковий підхід. Натисніть, щоб зробити робочим' : 'Робочий підхід. Натисніть, щоб зробити розминковим'}">${isWarmup ? 'W' : workNum}</button>
             <input type="text" class="archive-edit-input" inputmode="decimal" placeholder="${unit}" value="${DB.toDisplayWeight(s.weight)}" oninput="App.updateArchiveSet(${exIdx}, ${setIdx}, 'weight', this.value)">
             <input type="text" class="archive-edit-input" inputmode="numeric" placeholder="повт." value="${s.reps || ''}" oninput="App.updateArchiveSet(${exIdx}, ${setIdx}, 'reps', this.value)">
-            <select class="set-rir-compact" onchange="App.updateArchiveSet(${exIdx}, ${setIdx}, 'rir', this.value)">
-              <option value="">RIR</option>
-              ${[0, 1, 2, 3, 4].map(r => `<option value="${r}" ${String(s.rir) === String(r) ? 'selected' : ''}>${r}</option>`).join('')}
-            </select>
+            <button type="button" class="set-rir-btn ${s.rir ? 'has-value' : ''}" onclick="App.cycleArchiveRir(${exIdx}, ${setIdx}, this)" title="RIR — натисніть, щоб змінити">${s.rir ? s.rir : 'RIR'}</button>
             <button type="button" class="set-check-btn ${isDone ? 'checked' : ''}" onclick="App.toggleArchiveDone(${exIdx}, ${setIdx})" title="Виконано">✓</button>
             <button type="button" class="set-delete-btn" onclick="App.removeArchiveSet(${exIdx}, ${setIdx})" title="Видалити підхід">✕</button>
           </div>`;
@@ -3528,6 +3619,21 @@ const App = {
     if (!this._archiveEdit) return;
     this._archiveEdit.workout.date = value;
     this.markArchiveDirty();
+  },
+
+  cycleArchiveRir(exIdx, setIdx, btn) {
+    const ew = this._archiveEdit && this._archiveEdit.workout;
+    const set = ew && ew.exercises[exIdx] && ew.exercises[exIdx].sets[setIdx];
+    if (!set) return;
+    const order = ['', '0', '1', '2', '3', '4'];
+    const cur = (set.rir === null || set.rir === undefined) ? '' : String(set.rir);
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    set.rir = next;
+    this.markArchiveDirty();
+    if (btn) {
+      btn.textContent = next === '' ? 'RIR' : next;
+      btn.classList.toggle('has-value', next !== '');
+    }
   },
 
   updateArchiveSet(exIdx, setIdx, field, value) {

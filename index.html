@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Спортзал</title>
-  <link rel="stylesheet" href="css/styles.css?v=66">
+  <link rel="stylesheet" href="css/styles.css?v=67">
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -17,7 +17,12 @@
 
   <!-- === TRAIN PAGE === -->
   <div class="page active" id="page-train">
-    <div class="page-title">Тренування</div>
+    <div class="train-top-row">
+      <div class="page-title">Тренування</div>
+      <button type="button" class="btn btn-primary finish-btn-top" id="btn-finish-workout">
+        <span class="finish-fab-icon">✓</span><span>Завершити</span>
+      </button>
+    </div>
 
     <!-- Date + Split (compact one-liner) -->
     <div class="card split-picker-card mb-12">
@@ -56,14 +61,9 @@
 
     <!-- Actions -->
     <button class="btn btn-outline btn-block mt-16" id="btn-add-exercise">+ Додати вправу</button>
-    <div class="finish-spacer"></div>
   </div>
 
-  <!-- Floating finish button -->
-  <button class="btn btn-primary finish-fab" id="btn-finish-workout">
-    <span class="finish-fab-icon">✓</span>
-    <span class="finish-fab-label">Завершити</span>
-  </button>
+  <!-- Finish button lives in the train header (.train-top-row) -->
 
   <!-- === SPLITS PAGE === -->
   <div class="page" id="page-splits">
@@ -87,7 +87,14 @@
       <div class="chart-header">
         <span class="chart-title">Вправа</span>
       </div>
-      <select class="select" id="progress-exercise-select">
+      <div class="split-select-wrap progress-select-wrap">
+        <button type="button" class="split-select-trigger" id="progress-exercise-trigger">
+          <span class="split-select-value" id="progress-exercise-label">— Оберіть вправу —</span>
+          <svg class="split-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="split-select-menu hidden" id="progress-exercise-menu"></div>
+      </div>
+      <select class="hidden" id="progress-exercise-select">
         <option value="">— Оберіть вправу —</option>
       </select>
       <div id="exercise-chart-container" class="hidden" style="margin-top:14px;">
@@ -320,11 +327,11 @@
 
 <!-- === SCRIPTS === -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="js/db.js?v=66"></script>
-<script src="js/exercises.js?v=66"></script>
-<script src="js/exercise-animations.js?v=66"></script>
-<script src="js/timer.js?v=66"></script>
-<script src="js/app.js?v=66"></script>
+<script src="js/db.js?v=67"></script>
+<script src="js/exercises.js?v=67"></script>
+<script src="js/exercise-animations.js?v=67"></script>
+<script src="js/timer.js?v=67"></script>
+<script src="js/app.js?v=67"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

@@ -3497,3 +3497,93 @@ body.dragging-active * {
   padding-top: 10px;
   padding-bottom: 10px;
 }
+
+/* === TRAIN HEADER (sticky title + finish) === */
+.train-top-row {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--bg);
+  padding: 10px 0 8px;
+  margin: -6px 0 6px;
+}
+
+.train-top-row .page-title {
+  margin-bottom: 0;
+}
+
+.finish-btn-top {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-family: inherit;
+}
+
+.finish-btn-top.visible {
+  display: inline-flex;
+}
+
+/* === NOTE AUTO-GROW === */
+.exercise-note-input {
+  resize: none;
+}
+
+/* === RIR BUTTON + SELECT CHEVRON + PROGRESS DROPDOWN === */
+.set-rir-btn {
+  width: 100%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 6px 2px;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.set-rir-btn.has-value {
+  color: var(--accent);
+  border-color: rgba(52, 199, 89, 0.4);
+}
+
+.select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px;
+}
+
+.progress-select-wrap {
+  position: relative;
+}
+
+.split-select-group {
+  padding: 10px 14px 4px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+#progress-exercise-menu {
+  max-height: 320px;
+  overflow-y: auto;
+}
