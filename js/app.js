@@ -907,6 +907,135 @@ const App = {
     return label;
   },
 
+  // Default rep goal: 8 for main compound lifts, 12 for accessories.
+  // A per-exercise override (goalReps in the guide) always wins.
+  defaultGoalReps(ex) {
+    const name = ((ex && ex.name) || '').toLowerCase();
+    return /жим|прис|станова|тяга|підтяг|віджим|випад|фронтальн|над головою|армійськ|ногами|брус/.test(name) ? 8 : 12;
+  },
+
+  setExerciseGoal(exId, value) {
+    const n = parseInt(value, 10);
+    DB.updateExercise(exId, { goalReps: Number.isFinite(n) && n >= 1 && n <= 50 ? n : null });
+    this.renderGuideExercises();
+  },
+
+  isCoachDismissed(name) {
+    try {
+      const map = JSON.parse(localStorage.getItem('gym_coach_dismissed') || '{}');
+      const list = map[todayISO()];
+      return Array.isArray(list) && list.includes(name);
+    } catch (e) {
+      return false;
+    }
+  },
+
+  dismissCoachHint(exIndex) {
+    const ex = this.currentWorkout && this.currentWorkout.exercises[exIndex];
+    if (!ex) return;
+    const today = todayISO();
+    let list = [];
+    try {
+      const map = JSON.parse(localStorage.getItem('gym_coach_dismissed') || '{}');
+      if (Array.isArray(map[today])) list = map[today];
+    } catch (e) { /* fresh map below */ }
+    if (!list.includes(ex.name)) list.push(ex.name);
+    try {
+      localStorage.setItem('gym_coach_dismissed', JSON.stringify({ [today]: list }));
+    } catch (e) { /* card removal below still hides it this session */ }
+    if (this._coachHints) delete this._coachHints[exIndex];
+    const card = document.getElementById('coach-' + ex.id);
+    if (card) card.remove();
+  },
+
+  // Deterministic next-session suggestion from the last performed sets,
+  // their RIR and the rep goal. Returns null when there is no signal.
+  getCoachHint(ex) {
+    if (!ex || this.isCoachDismissed(ex.name)) return null;
+    const lastPerf = DB.getLastPerformance(ex.name, ex.exerciseId);
+    if (!lastPerf || !lastPerf.sets || !lastPerf.sets.length) return null;
+
+    let top = null;
+    lastPerf.sets.forEach(s => {
+      const w = parseFloat(s.weight), r = parseInt(s.reps, 10);
+      if (!Number.isFinite(w) || !Number.isFinite(r)) return;
+      if (!top || w > top.weight || (w === top.weight && r > top.reps)) {
+        top = { weight: w, reps: r, rir: s.rir };
+      }
+    });
+    if (!top) return null;
+
+    const guideEx = DB.getExercises().find(e => e.id === ex.exerciseId || e.name === ex.name);
+    const goal = (guideEx && Number.isFinite(+guideEx.goalReps) && +guideEx.goalReps >= 1)
+      ? Math.round(+guideEx.goalReps)
+      : this.defaultGoalReps(guideEx || ex);
+
+    let rir = parseInt(top.rir, 10);
+    if (!Number.isFinite(rir)) {
+      const rs = lastPerf.sets.map(s => parseInt(s.rir, 10)).filter(Number.isFinite);
+      rir = rs.length ? Math.round(rs.reduce((a, b) => a + b, 0) / rs.length) : null;
+    }
+
+    const plateau = DB.getProgressionHint(ex.name, ex.exerciseId);
+    const unit = DB.weightUnitLabel();
+    const stepKg = DB.getUnits() === 'lbs' ? 5 / DB.KG_TO_LB : 2.5;
+    const upWeight = Math.round((top.weight + stepKg) * 10) / 10;
+    const lastTxt = `${this.fmtW(top.weight)} ${unit} × ${top.reps}`;
+    const rirTxt = rir !== null ? `, RIR ${rir}` : '';
+
+    if (plateau && top.reps >= Math.max(1, goal - 2) && (rir === null || rir <= 3)) {
+      return {
+        weightKg: upWeight, repsLow: Math.max(1, goal - 2), repsHigh: goal,
+        reason: `Минулого разу ${lastTxt}${rirTxt}. Три тренування поспіль той самий результат — час брати трохи важче.`,
+      };
+    }
+    if (top.reps >= goal) {
+      if (rir !== null && rir >= 4) {
+        return {
+          weightKg: top.weight, repsLow: top.reps + 1, repsHigh: top.reps + 2,
+          reason: `Минулого разу ${lastTxt} із RIR ${rir} — лишився великий запас. Додай повторення при тій самій вазі.`,
+        };
+      }
+      return {
+        weightKg: upWeight, repsLow: Math.max(1, goal - 2), repsHigh: goal,
+        reason: `Минулого разу ${lastTxt}${rirTxt} — ціль ${goal} повторів досягнута. Наступний крок — трохи важче.`,
+      };
+    }
+    if (rir !== null && rir >= 3 && top.reps >= goal - 4) {
+      return {
+        weightKg: top.weight, repsLow: top.reps + 1, repsHigh: Math.min(goal, top.reps + 2),
+        reason: `Минулого разу ${lastTxt} із RIR ${rir} — є запас. Додай повторення в межах цілі ${goal}.`,
+      };
+    }
+    if (top.reps >= goal - 2) {
+      return {
+        weightKg: top.weight, repsLow: top.reps, repsHigh: goal,
+        reason: `Минулого разу ${lastTxt}${rirTxt}. Ціль — ${goal} повторів при тій самій вазі.`,
+      };
+    }
+    return null;
+  },
+
+  applyCoachHint(exIndex) {
+    const ex = this.currentWorkout && this.currentWorkout.exercises[exIndex];
+    const hint = this._coachHints && this._coachHints[exIndex];
+    if (!ex || !hint) return;
+    let setIdx = (ex.sets || []).findIndex(s => !s.warmup);
+    if (setIdx < 0) setIdx = 0;
+    const set = ex.sets && ex.sets[setIdx];
+    if (!set) return;
+    set.weight = hint.weightKg;
+    set.reps = String(hint.repsHigh);
+    set._edited = true;
+    this.stampWorkoutStart();
+    this.dismissCoachHint(exIndex);
+    this.renderSets(ex, exIndex);
+    this.saveUserEdit();
+    const row = this.setRowElement(ex, setIdx);
+    const input = row && row.querySelectorAll('.stepper-input-compact')[0];
+    if (input) input.focus();
+  },
+
   createExerciseEntry(ex, exIndex) {
     const div = document.createElement('div');
     div.className = 'exercise-entry';
@@ -918,7 +1047,24 @@ const App = {
       ? `<div class="last-perf">Минулого разу: ${lastPerf.setsStr}</div>`
       : '';
 
-    const progHint = DB.getProgressionHint(ex.name, ex.exerciseId);
+    const coachHint = this.getCoachHint(ex);
+    if (!this._coachHints) this._coachHints = {};
+    if (coachHint) this._coachHints[exIndex] = coachHint;
+    else delete this._coachHints[exIndex];
+    const coachHtml = coachHint ? `
+      <div class="coach-card" id="coach-${ex.id}">
+        <div class="coach-head">
+          <span class="coach-label">Ціль на сьогодні</span>
+          <button type="button" class="coach-dismiss" onclick="event.stopPropagation(); App.dismissCoachHint(${exIndex})" title="Більше не показувати сьогодні">✕</button>
+        </div>
+        <div class="coach-target">${this.fmtW(coachHint.weightKg)} ${DB.weightUnitLabel()} × ${coachHint.repsLow === coachHint.repsHigh ? coachHint.repsHigh : `${coachHint.repsLow}–${coachHint.repsHigh}`}</div>
+        <div class="coach-reason">${coachHint.reason}</div>
+        <div class="coach-actions">
+          <button type="button" class="btn btn-primary btn-sm" onclick="event.stopPropagation(); App.applyCoachHint(${exIndex})">Застосувати</button>
+        </div>
+      </div>` : '';
+
+    const progHint = coachHint ? null : DB.getProgressionHint(ex.name, ex.exerciseId);
     const progStep = DB.getUnits() === 'lbs' ? '+5 lbs' : '+2,5 кг';
     const progHintHtml = progHint
       ? `<div class="prog-hint">Плато: ${this.fmtW(progHint.weight)} ${DB.weightUnitLabel()} × ${progHint.reps} уже 3 тренування поспіль. ${progHint.reps >= 8 ? `Спробуй ${progStep}.` : `Спробуй додати повторення або ${progStep}.`}</div>`
@@ -956,6 +1102,7 @@ const App = {
           <div class="exercise-muscle">${ex.muscleGroup}${setsLabel}</div>
           ${ex.completed ? '' : lastPerfHtml}
           ${ex.completed ? '' : progHintHtml}
+          ${ex.completed ? '' : coachHtml}
           ${ex.completed ? '' : techniqueHtml}
         </div>
         <div class="exercise-actions-top">
@@ -3595,6 +3742,9 @@ const App = {
             ${ex.synergists && ex.synergists.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Синергісти</div><div class="ex-card-section-text">${ex.synergists.join(', ')}</div></div>` : ''}
             <div class="ex-card-section"><div class="ex-card-section-title">Техніка</div><div class="ex-card-section-text">${ex.technique || '—'}</div></div>
             ${ex.alternatives && ex.alternatives.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Альтернативи</div><div class="ex-card-section-text">${ex.alternatives.join(', ')}</div></div>` : ''}
+            <div class="ex-card-section"><div class="ex-card-section-title">Ціль повторів</div>
+              <input type="number" class="archive-edit-input guide-goal-input" min="1" max="50" inputmode="numeric" placeholder="${this.defaultGoalReps(ex)} (типово)" value="${ex.goalReps || ''}" onchange="event.stopPropagation(); App.setExerciseGoal('${ex.id}', this.value)">
+            </div>
             ${ex.videoUrl ? `<div class="ex-card-section"><div class="ex-card-section-title">Відео</div><a href="${ex.videoUrl}" target="_blank" style="color:var(--accent-2); font-size:0.85rem;">▶ Дивитись</a></div>` : ''}
             ${ex.isCustom ? `<div style="margin-top:14px;"><button class="btn btn-sm btn-danger-subtle" onclick="event.stopPropagation(); App.deleteCustomExercise('${ex.id}')">Видалити вправу</button></div>` : ''}
           </div>

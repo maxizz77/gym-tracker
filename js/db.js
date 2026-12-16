@@ -485,6 +485,8 @@ const DB = {
       difficulty: typeof raw.difficulty === 'string' ? raw.difficulty : '',
       technique: typeof raw.technique === 'string' ? raw.technique : '',
       isCustom: raw.isCustom === true,
+      goalReps: (Number.isFinite(Number(raw.goalReps)) && Number(raw.goalReps) >= 1 && Number(raw.goalReps) <= 50)
+        ? Math.round(Number(raw.goalReps)) : null,
     };
     ['synergists', 'alternatives'].forEach(k => {
       if (Array.isArray(raw[k])) out[k] = raw[k].filter(x => typeof x === 'string');

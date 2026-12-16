@@ -3406,3 +3406,59 @@ body.dragging-active * {
 .ws-tile-value.up { color: var(--accent); }
 .ws-tile-value.down { color: var(--danger); }
 .ws-tile-value.flat { color: var(--text-tertiary); }
+
+/* === COACH HINT (NEXT-WORKOUT GOAL) === */
+.coach-card {
+  margin-top: 8px;
+  border: 1px solid rgba(52, 199, 89, 0.45);
+  background: linear-gradient(135deg, rgba(52, 199, 89, 0.16), rgba(52, 199, 89, 0.04));
+  border-radius: 14px;
+  padding: 12px;
+}
+
+.coach-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.coach-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.coach-dismiss {
+  background: none;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.coach-target {
+  font-size: 1.3rem;
+  font-weight: 800;
+  margin: 4px 0 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.coach-reason {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.coach-actions {
+  margin-top: 10px;
+}
+
+.guide-goal-input {
+  width: 90px;
+}
