@@ -580,9 +580,15 @@ const ExerciseAnimation = {
     }
     if (active.length === 0) return;
 
-    const cyc = ((now / 1000) % 3.0) / 3.0;
-    const raw = 0.5 - 0.5 * Math.cos(cyc * Math.PI * 2);
-    const t = raw * raw * (3 - 2 * raw);
+    // Rep-like tempo with dwell at both extremes (like a real GIF loop):
+    // hold start pose, move to peak, hold, return. Blended mid-frames
+    // only exist briefly during the movement phases.
+    const cyc = ((now / 1000) % 3.2) / 3.2;
+    let t;
+    if (cyc < 0.30) t = 0;
+    else if (cyc < 0.50) { const p = (cyc - 0.30) / 0.20; t = p * p * (3 - 2 * p); }
+    else if (cyc < 0.80) t = 1;
+    else { const p = (cyc - 0.80) / 0.20; t = 1 - p * p * (3 - 2 * p); }
 
     let drewAny = false;
     const renderedKeys = new Map();
