@@ -3066,9 +3066,60 @@ const App = {
     }
 
     container.innerHTML = workouts.map(w => this.renderArchiveCard(w)).join('');
+    if (this._archiveEdit) this.enhanceArchiveEditDate();
   },
 
   renderArchiveCard(w) {
+    const isEditing = this._archiveEdit && this._archiveEdit.id === w.id;
+    if (isEditing) {
+      const ew = this._archiveEdit.workout;
+      const unit = DB.weightUnitLabel();
+      const exercisesHtml = (ew.exercises || []).map((e, exIdx) => {
+        let workNum = 0;
+        const rows = (e.sets || []).map((s, setIdx) => {
+          const isWarmup = s.warmup === true;
+          if (!isWarmup) workNum++;
+          const isDone = this.isSetDone(s);
+          return `<div class="archive-set-row ${isWarmup ? 'warmup' : ''}">
+            <button type="button" class="set-num-compact set-type-btn ${isWarmup ? 'is-warmup' : ''}" onclick="App.toggleArchiveWarmup(${exIdx}, ${setIdx})" title="${isWarmup ? 'Розминковий підхід. Натисніть, щоб зробити робочим' : 'Робочий підхід. Натисніть, щоб зробити розминковим'}">${isWarmup ? 'W' : workNum}</button>
+            <input type="text" class="archive-edit-input" inputmode="decimal" placeholder="${unit}" value="${DB.toDisplayWeight(s.weight)}" oninput="App.updateArchiveSet(${exIdx}, ${setIdx}, 'weight', this.value)">
+            <input type="text" class="archive-edit-input" inputmode="numeric" placeholder="повт." value="${s.reps || ''}" oninput="App.updateArchiveSet(${exIdx}, ${setIdx}, 'reps', this.value)">
+            <select class="set-rir-compact" onchange="App.updateArchiveSet(${exIdx}, ${setIdx}, 'rir', this.value)">
+              <option value="">RIR</option>
+              ${[0, 1, 2, 3, 4].map(r => `<option value="${r}" ${String(s.rir) === String(r) ? 'selected' : ''}>${r}</option>`).join('')}
+            </select>
+            <button type="button" class="set-check-btn ${isDone ? 'checked' : ''}" onclick="App.toggleArchiveDone(${exIdx}, ${setIdx})" title="Виконано">✓</button>
+            <button type="button" class="set-delete-btn" onclick="App.removeArchiveSet(${exIdx}, ${setIdx})" title="Видалити підхід">✕</button>
+          </div>`;
+        }).join('');
+        return `<div class="archive-exercise-block">
+          <div class="archive-exercise-name">${e.name}</div>
+          ${rows}
+          <button type="button" class="btn btn-sm btn-outline" onclick="App.addArchiveSet(${exIdx})">+ Підхід</button>
+        </div>`;
+      }).join('');
+
+      return `
+        <div class="archive-item expanded">
+          <div class="archive-item-header">
+            <span class="archive-item-date">${formatDate(ew.date)}</span>
+            <span class="archive-item-split">${ew.splitName || ''} · ${ew.splitDay || ''}</span>
+          </div>
+          <div class="archive-edit" onclick="event.stopPropagation()">
+            <div class="archive-edit-date-row">
+              <label>Дата тренування</label>
+              <input type="date" class="input input-sm archive-edit-date" value="${ew.date}" onchange="App.updateArchiveDate(this.value)">
+            </div>
+            ${exercisesHtml || '<div class="empty-text">У цього тренування немає вправ.</div>'}
+            <div class="archive-edit-actions">
+              <button type="button" class="btn btn-primary" onclick="App.saveArchiveEdit()">Зберегти</button>
+              <button type="button" class="btn btn-outline" onclick="App.cancelArchiveEdit()">Скасувати</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     const exNames = w.exercises ? w.exercises.map(e => e.name).join(', ') : '';
     const exCount = w.exercises ? w.exercises.length : 0;
     const exWord = this.pluralize(exCount, 'вправа', 'вправи', 'вправ');
@@ -3101,11 +3152,116 @@ const App = {
         <div class="archive-item-body">
           ${setsHtml}
           <div style="display:flex; gap:8px; margin-top:12px;">
+            <button class="btn btn-sm btn-outline" onclick="event.stopPropagation(); App.startArchiveEdit('${w.id}')">Редагувати</button>
             <button class="btn btn-sm btn-danger-subtle" onclick="event.stopPropagation(); App.deleteWorkout('${w.id}')">Видалити</button>
           </div>
         </div>
       </div>
     `;
+  },
+
+  // --- Archive workout editing (history correction) ---
+  enhanceArchiveEditDate() {
+    const el = document.querySelector('.archive-edit-date');
+    if (el) this.enhanceDateInput(el);
+  },
+
+  startArchiveEdit(workoutId) {
+    const w = DB.getWorkoutById(workoutId);
+    if (!w) return;
+    this._archiveEdit = { id: workoutId, dirty: false, workout: JSON.parse(JSON.stringify(w)) };
+    this.renderArchiveList();
+    const card = document.querySelector('.archive-item.expanded');
+    if (card) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  },
+
+  markArchiveDirty() {
+    if (this._archiveEdit) this._archiveEdit.dirty = true;
+  },
+
+  updateArchiveDate(value) {
+    if (!this._archiveEdit) return;
+    this._archiveEdit.workout.date = value;
+    this.markArchiveDirty();
+  },
+
+  updateArchiveSet(exIdx, setIdx, field, value) {
+    const ew = this._archiveEdit && this._archiveEdit.workout;
+    const ex = ew && ew.exercises[exIdx];
+    const set = ex && ex.sets[setIdx];
+    if (!set) return;
+    set[field] = field === 'weight' ? DB.toStorageWeight(value) : value;
+    this.markArchiveDirty();
+  },
+
+  toggleArchiveDone(exIdx, setIdx) {
+    const ew = this._archiveEdit && this._archiveEdit.workout;
+    const set = ew && ew.exercises[exIdx] && ew.exercises[exIdx].sets[setIdx];
+    if (!set) return;
+    set.done = !this.isSetDone(set);
+    this.markArchiveDirty();
+    this.renderArchiveList();
+  },
+
+  toggleArchiveWarmup(exIdx, setIdx) {
+    const ew = this._archiveEdit && this._archiveEdit.workout;
+    const set = ew && ew.exercises[exIdx] && ew.exercises[exIdx].sets[setIdx];
+    if (!set) return;
+    set.warmup = set.warmup !== true;
+    this.markArchiveDirty();
+    this.renderArchiveList();
+  },
+
+  addArchiveSet(exIdx) {
+    const ew = this._archiveEdit && this._archiveEdit.workout;
+    const ex = ew && ew.exercises[exIdx];
+    if (!ex) return;
+    if (!Array.isArray(ex.sets)) ex.sets = [];
+    ex.sets.push({ weight: '', reps: '', rir: '', note: '', done: false, warmup: false });
+    this.markArchiveDirty();
+    this.renderArchiveList();
+  },
+
+  removeArchiveSet(exIdx, setIdx) {
+    const ew = this._archiveEdit && this._archiveEdit.workout;
+    const ex = ew && ew.exercises[exIdx];
+    if (!ex || !ex.sets) return;
+    ex.sets.splice(setIdx, 1);
+    this.markArchiveDirty();
+    this.renderArchiveList();
+  },
+
+  cancelArchiveEdit() {
+    if (this._archiveEdit && this._archiveEdit.dirty && !confirm('Скасувати всі зміни?')) return;
+    this._archiveEdit = null;
+    this.renderArchiveList();
+  },
+
+  saveArchiveEdit() {
+    const edit = this._archiveEdit;
+    if (!edit) return;
+    const ew = edit.workout;
+    if (!DB.isISODate(ew.date)) {
+      alert('Вкажи коректну дату тренування.');
+      return;
+    }
+    // Drop exercises left without any filled/done set.
+    ew.exercises = (ew.exercises || []).filter(ex =>
+      (ex.sets || []).some(s => s.done || s.weight || s.reps || s.rir || s.note)
+    );
+    if (!ew.exercises.length) {
+      alert('Не можна зберегти порожнє тренування. Додай підхід або скасуй редагування.');
+      return;
+    }
+    const clean = DB.normalizeWorkout(ew);
+    if (!clean) {
+      alert('Не вдалося зберегти тренування.');
+      return;
+    }
+    DB.updateWorkout(edit.id, { date: clean.date, exercises: clean.exercises });
+    this._archiveEdit = null;
+    this.renderArchiveTab();
+    this.showToast('Тренування оновлено');
   },
 
   deleteWorkout(id) {
