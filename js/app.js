@@ -1704,6 +1704,7 @@ const App = {
     DB.removeDraft(finishedKey);
 
     const newRecords = this.checkPRs();
+    const summary = this.buildWorkoutSummary(this.currentWorkout, newRecords);
 
     // Reset workout UI
     this.currentWorkout = null;
@@ -1715,11 +1716,7 @@ const App = {
     this.renderSplitDays();
     this.renderTrainExercises();
 
-    if (newRecords.length > 0) {
-      this.showPRCelebration(newRecords);
-    } else {
-      alert('Тренування збережено!');
-    }
+    this.showWorkoutSummary(summary);
   },
 
   // Best finished set per exercise vs the previous best 1RM.
@@ -1759,22 +1756,143 @@ const App = {
     return records;
   },
 
-  showPRCelebration(records) {
-    const fmt = v => String(Math.round(v * 10) / 10).replace('.', ',');
-    const items = records.map(r => `
-      <div class="pr-celebration-item">
-        <div class="pr-celebration-name">${r.name}</div>
-        <div class="pr-celebration-val">${this.fmtW(r.weight)} ${DB.weightUnitLabel()} × ${r.reps}</div>
-        <div class="pr-celebration-sub">1RM ${this.fmtW(r.rm)} ${DB.weightUnitLabel()} · було ${this.fmtW(r.prevMax)} ${DB.weightUnitLabel()}</div>
+  buildWorkoutSummary(workout, records) {
+    const volumeOf = (w) => {
+      let vol = 0;
+      (w.exercises || []).forEach(ex => (ex.sets || []).forEach(s => {
+        if (s.warmup || !DB.isPerformedSet(s)) return;
+        const weight = parseFloat(s.weight), reps = parseInt(s.reps, 10);
+        if (Number.isFinite(weight) && Number.isFinite(reps) && weight > 0 && reps > 0) vol += weight * reps;
+      }));
+      return vol;
+    };
+
+    let workingSets = 0, totalReps = 0;
+    const muscles = new Map();
+    (workout.exercises || []).forEach(ex => {
+      (ex.sets || []).forEach(s => {
+        if (s.warmup || !DB.isPerformedSet(s)) return;
+        workingSets++;
+        const reps = parseInt(s.reps, 10);
+        if (Number.isFinite(reps) && reps > 0) totalReps += reps;
+        const group = ex.muscleGroup || 'Інше';
+        muscles.set(group, (muscles.get(group) || 0) + 1);
+      });
+    });
+
+    const durationSec = (workout.startedAt && workout.finishedAt)
+      ? Math.max(0, Math.floor((new Date(workout.finishedAt) - new Date(workout.startedAt)) / 1000))
+      : null;
+
+    const volumeKg = volumeOf(workout);
+    let prevVolumeKg = null;
+    const history = DB.getWorkouts().slice(0, -1);
+    for (let i = history.length - 1; i >= 0; i--) {
+      const w = history[i];
+      if (w.splitId === workout.splitId && w.splitDay === workout.splitDay) {
+        prevVolumeKg = volumeOf(w);
+        break;
+      }
+    }
+
+    return {
+      durationSec,
+      workingSets,
+      exercisesCount: (workout.exercises || []).length,
+      volumeKg,
+      totalReps,
+      prevVolumeKg,
+      muscles: [...muscles.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
+      records: records || [],
+    };
+  },
+
+  showWorkoutSummary(summary) {
+    const fmtDur = s => {
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+      const p = n => String(n).padStart(2, '0');
+      return h > 0 ? `${h}:${p(m)}:${p(sec)}` : `${m}:${p(sec)}`;
+    };
+    const unit = DB.weightUnitLabel();
+    const showVolume = summary.volumeKg > 0;
+
+    let deltaHtml = '';
+    if (showVolume && summary.prevVolumeKg !== null && summary.prevVolumeKg > 0) {
+      const pct = Math.round(((summary.volumeKg - summary.prevVolumeKg) / summary.prevVolumeKg) * 100);
+      if (pct > 0) deltaHtml = `<div class="ws-tile-sub up">↑ ${pct}% до минулого тренування</div>`;
+      else if (pct < 0) deltaHtml = `<div class="ws-tile-sub down">↓ ${Math.abs(pct)}% до минулого тренування</div>`;
+      else deltaHtml = '<div class="ws-tile-sub flat">як минулого разу</div>';
+    }
+
+    const maxMuscle = summary.muscles.length ? summary.muscles[0].count : 0;
+    const musclesHtml = summary.muscles.map(m => `
+      <div class="ws-muscle-row">
+        <span class="ws-muscle-name">${m.name}</span>
+        <div class="ws-muscle-bar"><div class="ws-muscle-fill" data-w="${maxMuscle ? Math.round(m.count / maxMuscle * 100) : 0}"></div></div>
+        <span class="ws-muscle-count">${m.count}</span>
       </div>`).join('');
 
+    const recordsHtml = summary.records.length ? `
+      <div class="ws-section-title">★ Нові рекорди</div>
+      <div class="pr-celebration-list">${summary.records.map(r => `
+        <div class="pr-celebration-item">
+          <div class="pr-celebration-name">${r.name}</div>
+          <div class="pr-celebration-val">${this.fmtW(r.weight)} ${unit} × ${r.reps}</div>
+          <div class="pr-celebration-sub">1RM ${this.fmtW(r.rm)} ${unit} · було ${this.fmtW(r.prevMax)} ${unit}</div>
+        </div>`).join('')}
+      </div>` : '';
+
     this.openModal(`
-      <div class="modal-title">★ Нові рекорди</div>
-      <div class="pr-celebration-list">${items}</div>
+      <div class="ws-hero">
+        <div class="ws-title">Тренування завершено</div>
+        <div class="ws-duration" id="ws-duration">${summary.durationSec !== null ? fmtDur(summary.durationSec) : '—'}</div>
+        <div class="ws-duration-label">тривалість</div>
+      </div>
+      <div class="ws-tiles">
+        <div class="ws-tile"><div class="ws-tile-value" id="ws-sets">0</div><div class="ws-tile-label">Робочих підходів</div></div>
+        <div class="ws-tile"><div class="ws-tile-value" id="ws-exercises">0</div><div class="ws-tile-label">Вправ виконано</div></div>
+        <div class="ws-tile"><div class="ws-tile-value" id="ws-volume">0</div><div class="ws-tile-label" id="ws-volume-label">${showVolume ? 'Обсяг, ' + unit : 'Повторів загалом'}</div>${deltaHtml}</div>
+        <div class="ws-tile"><div class="ws-tile-value" id="ws-muscles-count">0</div><div class="ws-tile-label">Груп м'язів</div></div>
+      </div>
+      ${recordsHtml}
+      ${summary.muscles.length ? `<div class="ws-section-title">Задіяні м'язи</div><div class="ws-muscles">${musclesHtml}</div>` : ''}
       <div class="modal-actions">
         <button class="btn btn-primary" onclick="App.closeModal()">Чудово</button>
       </div>
     `);
+
+    // Count-up animation for the headline numbers + muscle bar fills.
+    const animate = (id, to, format) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const start = performance.now(), dur = 700;
+      const step = (now) => {
+        const p = Math.min(1, (now - start) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = format(to * eased);
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    if (summary.durationSec !== null) {
+      animate('ws-duration', summary.durationSec, v => fmtDur(Math.round(v)));
+    }
+    animate('ws-sets', summary.workingSets, v => String(Math.round(v)));
+    animate('ws-exercises', summary.exercisesCount, v => String(Math.round(v)));
+    animate('ws-muscles-count', summary.muscles.length, v => String(Math.round(v)));
+    if (showVolume) {
+      const volumeDisplay = DB.toDisplayWeight(summary.volumeKg);
+      animate('ws-volume', volumeDisplay, v => `${Math.round(v).toLocaleString('uk-UA')} ${unit}`);
+    } else {
+      animate('ws-volume', summary.totalReps, v => String(Math.round(v)));
+    }
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        document.querySelectorAll('.ws-muscle-fill').forEach(el => {
+          el.style.width = el.dataset.w + '%';
+        });
+      });
+    });
   },
 
   // === TIMER ===
