@@ -3588,3 +3588,26 @@ body.dragging-active * {
   max-height: 320px;
   overflow-y: auto;
 }
+
+/* === GUIDE MODAL (LARGE ANIMATION) === */
+.guide-thumb {
+  cursor: zoom-in;
+}
+
+.guide-modal-badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.guide-modal-anim {
+  text-align: center;
+}
+
+.guide-modal-anim .exa-plate {
+  width: min(260px, 74vw);
+  height: auto;
+  aspect-ratio: 3 / 4;
+  margin: 12px auto 4px;
+}

@@ -1091,7 +1091,7 @@ const App = {
       ? `<button class="technique-hint-btn" onclick="event.stopPropagation(); App.toggleTechniqueHint('${ex.id}')">Техніка</button>
          <div class="technique-hint hidden" id="tech-${ex.id}">
            <div class="technique-hint-row">
-             ${ExerciseAnimation.render(guideEx)}
+             <div class="guide-thumb" onclick="event.stopPropagation(); App.openGuideModal('${guideEx.id}')" title="Збільшити">${ExerciseAnimation.render(guideEx)}</div>
              <div>
                <div class="technique-hint-text">${guideEx.technique}</div>
                ${guideEx.synergists && guideEx.synergists.length ? `<div class="technique-hint-sub">Синергісти: ${guideEx.synergists.join(', ')}</div>` : ''}
@@ -3825,6 +3825,32 @@ const App = {
     this.renderGuideTab();
   },
 
+  // Large guide view: tap a thumbnail to see the animation full-size.
+  openGuideModal(exerciseId) {
+    const ex = DB.getExercises().find(e => e.id === exerciseId);
+    if (!ex) return;
+    const lastPerf = DB.getLastPerformance(ex.name, ex.id);
+    this.openModal(`
+      <div class="modal-title">${ex.name}</div>
+      <div class="guide-modal-badges">
+        <span class="ex-badge muscle">${ex.muscleGroup}</span>
+        <span class="ex-badge equipment">${ex.equipment}</span>
+        <span class="ex-badge">${ex.difficulty}</span>
+      </div>
+      <div class="guide-modal-anim">${ExerciseAnimation.render(ex)}</div>
+      ${lastPerf ? `<div class="last-perf" style="display:block;text-align:center;margin-top:8px">Минулого разу: ${lastPerf.setsStr} · ${formatDate(lastPerf.date)}</div>` : ''}
+      ${ex.technique ? `<div class="ex-card-section"><div class="ex-card-section-title">Техніка</div><div class="ex-card-section-text">${ex.technique}</div></div>` : ''}
+      ${ex.synergists && ex.synergists.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Синергісти</div><div class="ex-card-section-text">${ex.synergists.join(', ')}</div></div>` : ''}
+      ${ex.alternatives && ex.alternatives.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Альтернативи</div><div class="ex-card-section-text">${ex.alternatives.join(', ')}</div></div>` : ''}
+      <div class="ex-card-section"><div class="ex-card-section-title">Ціль повторів</div>
+        <input type="number" class="archive-edit-input guide-goal-input" min="1" max="50" inputmode="numeric" placeholder="${this.defaultGoalReps(ex)} (типово)" value="${ex.goalReps || ''}" onchange="App.setExerciseGoal('${ex.id}', this.value)">
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" onclick="App.closeModal()">Закрити</button>
+      </div>
+    `);
+  },
+
   renderGuideExercises() {
     const container = document.getElementById('guide-exercises');
     let exercises = DB.getExercises();
@@ -3860,7 +3886,7 @@ const App = {
           </div>
         </div>
         <div class="ex-card-body">
-          <div class="ex-card-anim">${ExerciseAnimation.render(ex)}</div>
+          <div class="ex-card-anim guide-thumb" onclick="event.stopPropagation(); App.openGuideModal('${ex.id}')" title="Збільшити">${ExerciseAnimation.render(ex)}</div>
           <div class="ex-card-content">
             ${ex.synergists && ex.synergists.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Синергісти</div><div class="ex-card-section-text">${ex.synergists.join(', ')}</div></div>` : ''}
             <div class="ex-card-section"><div class="ex-card-section-title">Техніка</div><div class="ex-card-section-text">${ex.technique || '—'}</div></div>
