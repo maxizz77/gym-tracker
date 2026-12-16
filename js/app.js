@@ -1069,12 +1069,12 @@ const App = {
       <div class="coach-card" id="coach-${ex.id}">
         <div class="coach-head">
           <span class="coach-label">Ціль на сьогодні</span>
-          <button type="button" class="coach-dismiss" onclick="event.stopPropagation(); App.dismissCoachHint(${exIndex})" title="Більше не показувати сьогодні">✕</button>
         </div>
         <div class="coach-target">${this.fmtW(coachHint.weightKg)} ${DB.weightUnitLabel()} × ${coachHint.repsLow === coachHint.repsHigh ? coachHint.repsHigh : `${coachHint.repsLow}–${coachHint.repsHigh}`}</div>
         <div class="coach-reason">${coachHint.reason}</div>
         <div class="coach-actions">
           <button type="button" class="btn btn-primary btn-sm" onclick="event.stopPropagation(); App.applyCoachHint(${exIndex})">Застосувати</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); App.dismissCoachHint(${exIndex})">Відхилити</button>
         </div>
       </div>` : '';
 

@@ -3485,3 +3485,15 @@ body.dragging-active * {
 .exercise-body > .coach-card {
   margin: 10px 12px 2px;
 }
+
+/* === COACH ACTION BUTTONS === */
+.coach-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.coach-actions .btn {
+  flex: 1;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
