@@ -1757,14 +1757,15 @@ const App = {
   },
 
   buildWorkoutSummary(workout, records) {
-    const volumeOf = (w) => {
-      let vol = 0;
+    const statsOf = (w) => {
+      let volume = 0, repsTotal = 0;
       (w.exercises || []).forEach(ex => (ex.sets || []).forEach(s => {
         if (s.warmup || !DB.isPerformedSet(s)) return;
         const weight = parseFloat(s.weight), reps = parseInt(s.reps, 10);
-        if (Number.isFinite(weight) && Number.isFinite(reps) && weight > 0 && reps > 0) vol += weight * reps;
+        if (Number.isFinite(reps) && reps > 0) repsTotal += reps;
+        if (Number.isFinite(weight) && Number.isFinite(reps) && weight > 0 && reps > 0) volume += weight * reps;
       }));
-      return vol;
+      return { volume, reps: repsTotal };
     };
 
     let workingSets = 0, totalReps = 0;
@@ -1784,24 +1785,36 @@ const App = {
       ? Math.max(0, Math.floor((new Date(workout.finishedAt) - new Date(workout.startedAt)) / 1000))
       : null;
 
-    const volumeKg = volumeOf(workout);
-    let prevVolumeKg = null;
+    // Progress vs the previous workout of the same split day as a single
+    // percentage from weight x reps x sets (tonnage), falling back to
+    // total reps for bodyweight-only sessions.
+    const curStats = statsOf(workout);
+    let prevStats = null;
     const history = DB.getWorkouts().slice(0, -1);
     for (let i = history.length - 1; i >= 0; i--) {
       const w = history[i];
       if (w.splitId === workout.splitId && w.splitDay === workout.splitDay) {
-        prevVolumeKg = volumeOf(w);
+        prevStats = statsOf(w);
         break;
       }
+    }
+    let progressPct = null;
+    let progressBasis = null;
+    if (curStats.volume > 0 && prevStats && prevStats.volume > 0) {
+      progressPct = Math.round((curStats.volume - prevStats.volume) / prevStats.volume * 100);
+      progressBasis = 'volume';
+    } else if (curStats.reps > 0 && prevStats && prevStats.reps > 0) {
+      progressPct = Math.round((curStats.reps - prevStats.reps) / prevStats.reps * 100);
+      progressBasis = 'reps';
     }
 
     return {
       durationSec,
       workingSets,
       exercisesCount: (workout.exercises || []).length,
-      volumeKg,
-      totalReps,
-      prevVolumeKg,
+      progressPct,
+      progressBasis,
+      hasPrev: prevStats !== null,
       muscles: [...muscles.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
       records: records || [],
     };
@@ -1814,15 +1827,12 @@ const App = {
       return h > 0 ? `${h}:${p(m)}:${p(sec)}` : `${m}:${p(sec)}`;
     };
     const unit = DB.weightUnitLabel();
-    const showVolume = summary.volumeKg > 0;
-
-    let deltaHtml = '';
-    if (showVolume && summary.prevVolumeKg !== null && summary.prevVolumeKg > 0) {
-      const pct = Math.round(((summary.volumeKg - summary.prevVolumeKg) / summary.prevVolumeKg) * 100);
-      if (pct > 0) deltaHtml = `<div class="ws-tile-sub up">↑ ${pct}% до минулого тренування</div>`;
-      else if (pct < 0) deltaHtml = `<div class="ws-tile-sub down">↓ ${Math.abs(pct)}% до минулого тренування</div>`;
-      else deltaHtml = '<div class="ws-tile-sub flat">як минулого разу</div>';
-    }
+    const pct = summary.progressPct;
+    const pctClass = pct === null ? ' flat' : (pct > 0 ? ' up' : (pct < 0 ? ' down' : ' flat'));
+    const pctText = pct === null ? '—' : (pct > 0 ? `+${pct}%` : `${pct}%`);
+    const pctSub = pct === null
+      ? (summary.hasPrev ? 'немає з чим порівняти' : 'перше тренування цього дня')
+      : (summary.progressBasis === 'reps' ? 'за повторами' : 'вага × повтори × підходи');
 
     const maxMuscle = summary.muscles.length ? summary.muscles[0].count : 0;
     const musclesHtml = summary.muscles.map(m => `
@@ -1851,7 +1861,7 @@ const App = {
       <div class="ws-tiles">
         <div class="ws-tile"><div class="ws-tile-value" id="ws-sets">0</div><div class="ws-tile-label">Робочих підходів</div></div>
         <div class="ws-tile"><div class="ws-tile-value" id="ws-exercises">0</div><div class="ws-tile-label">Вправ виконано</div></div>
-        <div class="ws-tile"><div class="ws-tile-value" id="ws-volume">0</div><div class="ws-tile-label" id="ws-volume-label">${showVolume ? 'Обсяг, ' + unit : 'Повторів загалом'}</div>${deltaHtml}</div>
+        <div class="ws-tile"><div class="ws-tile-value${pctClass}" id="ws-progress">${pctText}</div><div class="ws-tile-label">Прогрес до минулого тренування</div><div class="ws-tile-sub${pctClass}">${pctSub}</div></div>
         <div class="ws-tile"><div class="ws-tile-value" id="ws-muscles-count">0</div><div class="ws-tile-label">Груп м'язів</div></div>
       </div>
       ${recordsHtml}
@@ -1880,11 +1890,11 @@ const App = {
     animate('ws-sets', summary.workingSets, v => String(Math.round(v)));
     animate('ws-exercises', summary.exercisesCount, v => String(Math.round(v)));
     animate('ws-muscles-count', summary.muscles.length, v => String(Math.round(v)));
-    if (showVolume) {
-      const volumeDisplay = DB.toDisplayWeight(summary.volumeKg);
-      animate('ws-volume', volumeDisplay, v => `${Math.round(v).toLocaleString('uk-UA')} ${unit}`);
-    } else {
-      animate('ws-volume', summary.totalReps, v => String(Math.round(v)));
+    if (summary.progressPct !== null) {
+      animate('ws-progress', summary.progressPct, v => {
+        const r = Math.round(v);
+        return (r > 0 ? '+' : '') + r + '%';
+      });
     }
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {

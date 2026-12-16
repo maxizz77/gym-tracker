@@ -3401,3 +3401,8 @@ body.dragging-active * {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+/* === SUMMARY PROGRESS VALUE COLORS === */
+.ws-tile-value.up { color: var(--accent); }
+.ws-tile-value.down { color: var(--danger); }
+.ws-tile-value.flat { color: var(--text-tertiary); }
