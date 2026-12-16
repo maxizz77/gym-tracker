@@ -1832,7 +1832,7 @@ const App = {
     const pctText = pct === null ? '—' : (pct > 0 ? `+${pct}%` : `${pct}%`);
     const pctSub = pct === null
       ? (summary.hasPrev ? 'немає з чим порівняти' : 'перше тренування цього дня')
-      : (summary.progressBasis === 'reps' ? 'за повторами' : 'вага × повтори × підходи');
+      : 'до минулого тренування';
 
     const maxMuscle = summary.muscles.length ? summary.muscles[0].count : 0;
     const musclesHtml = summary.muscles.map(m => `
@@ -1861,7 +1861,7 @@ const App = {
       <div class="ws-tiles">
         <div class="ws-tile"><div class="ws-tile-value" id="ws-sets">0</div><div class="ws-tile-label">Робочих підходів</div></div>
         <div class="ws-tile"><div class="ws-tile-value" id="ws-exercises">0</div><div class="ws-tile-label">Вправ виконано</div></div>
-        <div class="ws-tile"><div class="ws-tile-value${pctClass}" id="ws-progress">${pctText}</div><div class="ws-tile-label">Прогрес до минулого тренування</div><div class="ws-tile-sub${pctClass}">${pctSub}</div></div>
+        <div class="ws-tile"><div class="ws-tile-value${pctClass}" id="ws-progress">${pctText}</div><div class="ws-tile-label">Прогрес</div><div class="ws-tile-sub${pctClass}">${pctSub}</div></div>
         <div class="ws-tile"><div class="ws-tile-value" id="ws-muscles-count">0</div><div class="ws-tile-label">Груп м'язів</div></div>
       </div>
       ${recordsHtml}
