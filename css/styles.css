@@ -3480,3 +3480,8 @@ body.dragging-active * {
 .coach-actions {
   margin-top: 8px;
 }
+
+/* === COACH CARD IN EXERCISE BODY === */
+.exercise-body > .coach-card {
+  margin: 10px 12px 2px;
+}

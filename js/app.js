@@ -1116,7 +1116,6 @@ const App = {
           <div class="exercise-muscle">${ex.muscleGroup}${setsLabel}</div>
           ${ex.completed ? '' : lastPerfHtml}
           ${ex.completed ? '' : progHintHtml}
-          ${ex.completed ? '' : coachHtml}
           ${ex.completed ? '' : techniqueHtml}
         </div>
         <div class="exercise-actions-top">
@@ -1125,6 +1124,7 @@ const App = {
         </div>
       </div>
       <div class="exercise-body" id="body-${ex.id}" style="${ex.completed ? 'display:none;' : ''}">
+        ${coachHtml}
         <div class="sets-header">
           <span title="W — розминковий підхід (натисніть на номер, щоб перемкнути тип)">#</span>
           <span>Вага / Повтори</span>
