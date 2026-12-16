@@ -3238,3 +3238,11 @@ body.dragging-active * {
 .archive-edit-actions .btn {
   flex: 1;
 }
+
+/* === ARCHIVE EXERCISE SWAP === */
+.archive-exercise-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

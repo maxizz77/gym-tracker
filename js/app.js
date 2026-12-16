@@ -497,6 +497,7 @@ const App = {
   },
 
   closeModal() {
+    this._pickerForArchiveEdit = null;
     document.getElementById('modal-overlay').classList.remove('visible');
   },
 
@@ -1310,6 +1311,14 @@ const App = {
     if (el) el.style.display = 'none';
   },
 
+  // Picker action depends on context: live swap, live add, or archive-edit swap.
+  pickerClick(swapIndex, exId) {
+    if (this._pickerForArchiveEdit) return `App.archiveSwapExerciseConfirm('${exId}')`;
+    return swapIndex !== null
+      ? `App.swapExerciseConfirm(${swapIndex}, '${exId}')`
+      : `App.addExerciseToWorkout('${exId}')`;
+  },
+
   openExercisePicker(swapIndex = null, filterMuscle = '') {
     this._currentPickerSwapIndex = swapIndex;
     const allExercises = DB.getExercises();
@@ -1321,9 +1330,7 @@ const App = {
       ).join('');
 
     const exHtml = filtered.map(ex => {
-      const click = swapIndex !== null
-        ? `App.swapExerciseConfirm(${swapIndex}, '${ex.id}')`
-        : `App.addExerciseToWorkout('${ex.id}')`;
+      const click = this.pickerClick(swapIndex, ex.id);
       return `
         <div class="picker-ex-item">
           <div class="picker-ex-header" onclick="this.parentElement.classList.toggle('expanded')">
@@ -1337,14 +1344,14 @@ const App = {
             ${ex.technique ? `<div class="ex-card-section"><div class="ex-card-section-title">Техніка</div><div class="ex-card-section-text">${ex.technique}</div></div>` : ''}
             ${ex.synergists && ex.synergists.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Синергісти</div><div class="ex-card-section-text">${ex.synergists.join(', ')}</div></div>` : ''}
             ${ex.alternatives && ex.alternatives.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Альтернативи</div><div class="ex-card-section-text">${ex.alternatives.join(', ')}</div></div>` : ''}
-            <button class="btn btn-primary btn-block mt-12" onclick="${click}">${swapIndex !== null ? 'Замінити' : 'Додати'}</button>
+            <button class="btn btn-primary btn-block mt-12" onclick="${click}">${(swapIndex !== null || this._pickerForArchiveEdit) ? 'Замінити' : 'Додати'}</button>
           </div>
         </div>
       `;
     }).join('');
 
     this.openModal(`
-      <div class="modal-title">${swapIndex !== null ? 'Замінити вправу' : 'Додати вправу'}</div>
+      <div class="modal-title">${(swapIndex !== null || this._pickerForArchiveEdit) ? 'Замінити вправу' : 'Додати вправу'}</div>
       <div class="search-box" style="margin-bottom:10px;">
         <input type="text" class="input" id="picker-search" placeholder="Пошук вправи..." oninput="App.searchExercisePicker('${swapIndex !== null ? swapIndex : 'null'}', this.value)">
       </div>
@@ -1374,9 +1381,7 @@ const App = {
     const idx = swapIndex === 'null' ? null : parseInt(swapIndex);
     const list = document.getElementById('picker-list');
     list.innerHTML = filtered.map(ex => {
-      const click = idx !== null
-        ? `App.swapExerciseConfirm(${idx}, '${ex.id}')`
-        : `App.addExerciseToWorkout('${ex.id}')`;
+      const click = this.pickerClick(idx, ex.id);
       return `
         <div class="picker-ex-item">
           <div class="picker-ex-header" onclick="this.parentElement.classList.toggle('expanded')">
@@ -1390,7 +1395,7 @@ const App = {
             ${ex.technique ? `<div class="ex-card-section"><div class="ex-card-section-title">Техніка</div><div class="ex-card-section-text">${ex.technique}</div></div>` : ''}
             ${ex.synergists && ex.synergists.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Синергісти</div><div class="ex-card-section-text">${ex.synergists.join(', ')}</div></div>` : ''}
             ${ex.alternatives && ex.alternatives.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Альтернативи</div><div class="ex-card-section-text">${ex.alternatives.join(', ')}</div></div>` : ''}
-            <button class="btn btn-primary btn-block mt-12" onclick="${click}">${idx !== null ? 'Замінити' : 'Додати'}</button>
+            <button class="btn btn-primary btn-block mt-12" onclick="${click}">${(idx !== null || this._pickerForArchiveEdit) ? 'Замінити' : 'Додати'}</button>
           </div>
         </div>
       `;
@@ -1414,9 +1419,7 @@ const App = {
     const list = document.getElementById('picker-list');
 
     list.innerHTML = filtered.map(ex => {
-      const click = idx !== null
-        ? `App.swapExerciseConfirm(${idx}, '${ex.id}')`
-        : `App.addExerciseToWorkout('${ex.id}')`;
+      const click = this.pickerClick(idx, ex.id);
       return `
         <div class="picker-ex-item">
           <div class="picker-ex-header" onclick="this.parentElement.classList.toggle('expanded')">
@@ -1430,7 +1433,7 @@ const App = {
             ${ex.technique ? `<div class="ex-card-section"><div class="ex-card-section-title">Техніка</div><div class="ex-card-section-text">${ex.technique}</div></div>` : ''}
             ${ex.synergists && ex.synergists.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Синергісти</div><div class="ex-card-section-text">${ex.synergists.join(', ')}</div></div>` : ''}
             ${ex.alternatives && ex.alternatives.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Альтернативи</div><div class="ex-card-section-text">${ex.alternatives.join(', ')}</div></div>` : ''}
-            <button class="btn btn-primary btn-block mt-12" onclick="${click}">${idx !== null ? 'Замінити' : 'Додати'}</button>
+            <button class="btn btn-primary btn-block mt-12" onclick="${click}">${(idx !== null || this._pickerForArchiveEdit) ? 'Замінити' : 'Додати'}</button>
           </div>
         </div>
       `;
@@ -3093,7 +3096,10 @@ const App = {
           </div>`;
         }).join('');
         return `<div class="archive-exercise-block">
-          <div class="archive-exercise-name">${e.name}</div>
+          <div class="archive-exercise-head">
+            <div class="archive-exercise-name">${e.name}</div>
+            <button type="button" class="icon-btn" onclick="App.openArchiveExercisePicker(${exIdx})" title="Замінити вправу">↻</button>
+          </div>
           ${rows}
           <button type="button" class="btn btn-sm btn-outline" onclick="App.addArchiveSet(${exIdx})">+ Підхід</button>
         </div>`;
@@ -3237,6 +3243,41 @@ const App = {
     this.renderArchiveList();
   },
 
+  openArchiveExercisePicker(exIdx) {
+    this._pickerForArchiveEdit = { exIdx };
+    this.openExercisePicker(null, '');
+  },
+
+  archiveSwapExerciseConfirm(exerciseId) {
+    const edit = this._archiveEdit;
+    const ctx = this._pickerForArchiveEdit;
+    if (!edit || !ctx) return;
+    const newEx = DB.getExercises().find(e => e.id === exerciseId);
+    const target = edit.workout.exercises[ctx.exIdx];
+    if (!newEx || !target) return;
+
+    const oldSets = Array.isArray(target.sets) ? target.sets : [];
+    const count = Math.max(1, oldSets.length);
+    target.exerciseId = newEx.id;
+    target.name = newEx.name;
+    target.muscleGroup = newEx.muscleGroup;
+    // Same rule as live swap: keep structure (count + warmup), not results.
+    target.sets = Array.from({ length: count }, (_, i) => ({
+      weight: '',
+      reps: '',
+      rir: '',
+      note: '',
+      done: false,
+      warmup: oldSets[i] ? oldSets[i].warmup === true : false,
+    }));
+    target.completed = false;
+    target.note = '';
+
+    this.markArchiveDirty();
+    this.closeModal();
+    this.renderArchiveList();
+  },
+
   saveArchiveEdit() {
     const edit = this._archiveEdit;
     if (!edit) return;
@@ -3245,14 +3286,15 @@ const App = {
       alert('Вкажи коректну дату тренування.');
       return;
     }
-    // Drop exercises left without any filled/done set.
-    ew.exercises = (ew.exercises || []).filter(ex =>
+    // Drop exercises left without any filled/done set (only commit if valid).
+    const keptExercises = (ew.exercises || []).filter(ex =>
       (ex.sets || []).some(s => s.done || s.weight || s.reps || s.rir || s.note)
     );
-    if (!ew.exercises.length) {
+    if (!keptExercises.length) {
       alert('Не можна зберегти порожнє тренування. Додай підхід або скасуй редагування.');
       return;
     }
+    ew.exercises = keptExercises;
     const clean = DB.normalizeWorkout(ew);
     if (!clean) {
       alert('Не вдалося зберегти тренування.');
