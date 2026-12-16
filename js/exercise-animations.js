@@ -319,7 +319,7 @@ const ExerciseAnimation = {
   const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reducedMotion) return;
 
-  const W = 360, H = 480, COLS = 44, ROWS = 58;
+  const W = 360, H = 480, COLS = 72, ROWS = 96;
   let gl = null, glCanvas = null, prog = null, loc = null;
   let uvBuf = null, quadUV = null, quadZero = null, quadIdx = null, idxBuf = null, idxLen = 0;
   let fbo = null, fboTex = null;
@@ -585,10 +585,10 @@ const ExerciseAnimation = {
     // only exist briefly during the movement phases.
     const cyc = ((now / 1000) % 3.2) / 3.2;
     let t;
-    if (cyc < 0.30) t = 0;
-    else if (cyc < 0.50) { const p = (cyc - 0.30) / 0.20; t = p * p * (3 - 2 * p); }
-    else if (cyc < 0.80) t = 1;
-    else { const p = (cyc - 0.80) / 0.20; t = 1 - p * p * (3 - 2 * p); }
+    if (cyc < 0.35) t = 0;
+    else if (cyc < 0.50) { const p = (cyc - 0.35) / 0.15; t = p * p * (3 - 2 * p); }
+    else if (cyc < 0.85) t = 1;
+    else { const p = (cyc - 0.85) / 0.15; t = 1 - p * p * (3 - 2 * p); }
 
     let drewAny = false;
     const renderedKeys = new Map();
