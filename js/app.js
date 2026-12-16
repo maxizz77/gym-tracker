@@ -1163,12 +1163,14 @@ const App = {
       if (displayVal < 0) displayVal = 0;
       displayVal = Math.round(displayVal * 10) / 10;
       set.weight = DB.toStorageWeight(displayVal);
+      set._edited = true;
       if (input) input.value = String(displayVal);
     } else {
       let val = parseFloat(set[field]) || 0;
       val += delta;
       if (val < 0) val = 0;
       set[field] = Math.round(val);
+      set._edited = true;
       if (input) input.value = String(set[field]);
     }
 
@@ -1190,6 +1192,9 @@ const App = {
     if (!set) return;
     // Weight is typed in display units; storage stays kg.
     set[field] = field === 'weight' ? DB.toStorageWeight(value) : value;
+    // Session-only marker: separates sets the user actually entered from
+    // prefilled plans. Stripped before archiving.
+    set._edited = true;
     if (String(value).trim() !== '') this.stampWorkoutStart();
     this.saveUserEdit();
   },
@@ -1436,12 +1441,33 @@ const App = {
     const allExercises = DB.getExercises();
     const ex = allExercises.find(e => e.id === exerciseId);
     if (!ex) return;
-    const oldEx = this.currentWorkout.exercises[exIndex];
+    const oldEx = this.currentWorkout && this.currentWorkout.exercises[exIndex];
+    if (!oldEx) return;
+
+    const oldSets = Array.isArray(oldEx.sets) ? oldEx.sets : [];
+    const hasData = oldSets.some(s => this.isSetDone(s) || s._edited || s.weight || s.reps || s.rir);
+    if (hasData && !confirm(`Замінити «${oldEx.name}» на «${ex.name}»?\nВведені підходи буде очищено (їхня кількість і тип збережуться).`)) return;
+
+    // Keep the set structure (count + warmup flags), never the results:
+    // another exercise's numbers must not enter this exercise's history.
+    const count = Math.max(1, oldSets.length);
+    const sets = Array.from({ length: count }, (_, i) => ({
+      weight: '',
+      reps: '',
+      rir: '',
+      note: '',
+      done: false,
+      warmup: oldSets[i] ? oldSets[i].warmup === true : false,
+    }));
+
     this.currentWorkout.exercises[exIndex] = {
       ...oldEx,
       exerciseId: ex.id,
       name: ex.name,
       muscleGroup: ex.muscleGroup,
+      sets,
+      completed: false,
+      note: '',
     };
     this.currentWorkout.touched = true;
     this.renderTrainExercises();
@@ -1595,14 +1621,27 @@ const App = {
       return;
     }
 
-    this.currentWorkout.exercises = this.currentWorkout.exercises.filter(ex =>
-      ex.sets.some(s => s.done || s.weight || s.reps)
+    // Archive only performed sets: checked done, or entered in this session.
+    // Untouched prefilled sets are plans copied from history, not results.
+    const hasPerformed = this.currentWorkout.exercises.some(ex =>
+      (ex.sets || []).some(s => this.isSetDone(s) || (s._edited && (s.weight || s.reps)))
     );
-
-    if (this.currentWorkout.exercises.length === 0) {
+    if (!hasPerformed) {
       alert('Заповни хоча б один підхід!');
       return;
     }
+
+    this.currentWorkout.exercises.forEach(ex => {
+      const kept = (ex.sets || []).filter(s =>
+        this.isSetDone(s) || (s._edited && (s.weight || s.reps))
+      );
+      ex.sets = kept.map(s => {
+        const { _edited, ...rest } = s;
+        rest.done = true;
+        return rest;
+      });
+    });
+    this.currentWorkout.exercises = this.currentWorkout.exercises.filter(ex => ex.sets.length > 0);
 
     const finishedKey = this.draftKey(this.currentWorkout.splitId, this.currentWorkout.splitDay);
 
@@ -1648,7 +1687,7 @@ const App = {
         const prevEx = w.exercises.find(e => e.name === ex.name);
         if (!prevEx || !prevEx.sets) return;
         prevEx.sets.forEach(s => {
-          if (s.warmup || !s.weight || !s.reps) return;
+          if (s.warmup || !s.weight || !s.reps || !this.isSetDone(s)) return;
           const rm = calc1RM(parseFloat(s.weight), parseInt(s.reps, 10));
           hasHistory = true;
           if (rm > prevMax) prevMax = rm;
@@ -1658,7 +1697,7 @@ const App = {
 
       let best = null;
       ex.sets.forEach(set => {
-        if (set.warmup || !set.weight || !set.reps) return;
+        if (set.warmup || !set.weight || !set.reps || !this.isSetDone(set)) return;
         const rm = calc1RM(parseFloat(set.weight), parseInt(set.reps, 10));
         if (!best || rm > best.rm) best = { weight: set.weight, reps: set.reps, rm };
       });
@@ -2561,7 +2600,7 @@ const App = {
         const st = stats.get(ex.name);
         if (!seen.has(ex.name)) { st.apps++; seen.add(ex.name); }
         (ex.sets || []).forEach(s => {
-          if (s.warmup || !s.weight || !s.reps) return;
+          if (s.warmup || !s.weight || !s.reps || !this.isSetDone(s)) return;
           const rm = calc1RM(parseFloat(s.weight), parseInt(s.reps, 10));
           const rec = { rm, weight: s.weight, reps: s.reps, t };
           if (!st.everBest || rm > st.everBest.rm) st.everBest = rec;
@@ -2636,7 +2675,7 @@ const App = {
       if (ex && ex.sets) {
         let best1RM = 0, bestSet = null;
         ex.sets.forEach(s => {
-          if (!s.warmup && s.weight && s.reps) {
+          if (!s.warmup && s.weight && s.reps && this.isSetDone(s)) {
             const rm = calc1RM(parseFloat(s.weight), parseInt(s.reps));
             if (rm > best1RM) {
               best1RM = rm;
@@ -2803,7 +2842,7 @@ const App = {
   renderArchiveSummary() {
     const workouts = DB.getWorkouts();
     const total = workouts.length;
-    const totalSets = workouts.reduce((acc, w) => acc + (w.exercises ? w.exercises.reduce((a, e) => a + (e.sets ? e.sets.filter(s => !s.warmup).length : 0), 0) : 0), 0);
+    const totalSets = workouts.reduce((acc, w) => acc + (w.exercises ? w.exercises.reduce((a, e) => a + (e.sets ? e.sets.filter(s => !s.warmup && this.isSetDone(s)).length : 0), 0) : 0), 0);
     const uniqueExercises = new Set();
     workouts.forEach(w => {
       if (w.exercises) w.exercises.forEach(e => uniqueExercises.add(e.name));

@@ -312,6 +312,14 @@ const DB = {
     return this.set(this.KEYS.SETTINGS, settings);
   },
 
+  // A set counts as performed when explicitly checked, or (legacy data
+  // without a done flag) when weight+reps are filled.
+  isPerformedSet(s) {
+    if (!s) return false;
+    if (typeof s.done === 'boolean') return s.done;
+    return !!(s.weight && s.reps);
+  },
+
   // --- Last performance for an exercise ---
   getLastPerformance(exerciseName, exerciseId = null) {
     const workouts = this.getWorkouts();
@@ -324,9 +332,13 @@ const DB = {
         (exerciseId && e.exerciseId === exerciseId)
       );
       if (ex && ex.sets && ex.sets.length > 0) {
+        // Only performed sets describe the last performance; planned
+        // (prefilled but unchecked) sets are not history.
+        const performed = ex.sets.filter(s => this.isPerformedSet(s));
+        if (performed.length === 0) continue;
         // Warm-up sets are not part of the last working performance.
-        const workSets = ex.sets.filter(s => !s.warmup);
-        const shown = workSets.length > 0 ? workSets : ex.sets;
+        const workSets = performed.filter(s => !s.warmup);
+        const shown = workSets.length > 0 ? workSets : performed;
         const setsStr = shown.map(s => `${this.toDisplayWeight(s.weight)}×${s.reps}`).join('/');
         return {
           date: w.date,
@@ -353,7 +365,7 @@ const DB = {
       if (!ex || !ex.sets) continue;
       let top = null;
       ex.sets.forEach(s => {
-        if (s.warmup || !s.weight || !s.reps) return;
+        if (s.warmup || !s.weight || !s.reps || !this.isPerformedSet(s)) return;
         const weight = parseFloat(s.weight);
         const reps = parseInt(s.reps, 10);
         if (!Number.isFinite(weight) || !Number.isFinite(reps) || weight <= 0) return;
