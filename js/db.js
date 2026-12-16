@@ -4,7 +4,7 @@
 const DB = {
   // Current shape of the stored data. Bump when stored records change shape
   // and add a migration step below.
-  SCHEMA_VERSION: 4,
+  SCHEMA_VERSION: 5,
 
   // Keys
   KEYS: {
@@ -39,6 +39,10 @@ const DB = {
     4() {
       // v4 adds an optional note on workout exercises. Exercises without
       // it simply have no note, so legacy records need no rewriting.
+    },
+    5() {
+      // v5 adds optional startedAt/finishedAt timestamps on workouts.
+      // Workouts without them simply have no recorded duration.
     },
   },
 
@@ -422,6 +426,8 @@ const DB = {
       splitId: typeof raw.splitId === 'string' ? raw.splitId : null,
       splitName: typeof raw.splitName === 'string' ? raw.splitName : '',
       splitDay: typeof raw.splitDay === 'string' ? raw.splitDay : '',
+      startedAt: (typeof raw.startedAt === 'string' && !Number.isNaN(Date.parse(raw.startedAt))) ? raw.startedAt : null,
+      finishedAt: (typeof raw.finishedAt === 'string' && !Number.isNaN(Date.parse(raw.finishedAt))) ? raw.finishedAt : null,
       exercises,
     };
   },

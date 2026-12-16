@@ -536,6 +536,7 @@ const App = {
           this.renderSplitDays();
           this.updateActiveDayUI();
           this.renderTrainExercises();
+          if (workout.startedAt) this.startWorkoutClock();
           this.notifyWorkoutRestored(workout);
           return; // Workout restored — don't create a new one
         }
@@ -747,6 +748,8 @@ const App = {
       this.currentWorkout = draft;
       if (dateInput) dateInput.value = draft.date || todayISO();
       this.renderTrainExercises();
+      if (draft.startedAt) this.startWorkoutClock();
+      else this.stopWorkoutClock();
       return;
     }
 
@@ -794,6 +797,7 @@ const App = {
       }
     });
 
+    this.stopWorkoutClock();
     this.renderTrainExercises();
   },
 
@@ -1120,6 +1124,7 @@ const App = {
       const btn = row.querySelector('.set-check-btn');
       if (btn) btn.classList.toggle('checked', set.done);
     }
+    if (set.done) this.stampWorkoutStart();
     this.updateProgress();
     this.saveUserEdit();
   },
@@ -1167,6 +1172,7 @@ const App = {
       if (input) input.value = String(set[field]);
     }
 
+    this.stampWorkoutStart();
     this.saveUserEdit();
   },
 
@@ -1184,6 +1190,7 @@ const App = {
     if (!set) return;
     // Weight is typed in display units; storage stays kg.
     set[field] = field === 'weight' ? DB.toStorageWeight(value) : value;
+    if (String(value).trim() !== '') this.stampWorkoutStart();
     this.saveUserEdit();
   },
 
@@ -1472,6 +1479,41 @@ const App = {
     TimerModule.adjust(delta);
   },
 
+  // Live elapsed clock: starts at the first entered set, survives reload
+  // because startedAt is persisted with the draft.
+  stampWorkoutStart() {
+    if (!this.currentWorkout || this.currentWorkout.startedAt) return;
+    this.currentWorkout.startedAt = new Date().toISOString();
+    this.startWorkoutClock();
+  },
+
+  startWorkoutClock() {
+    this.stopWorkoutClock();
+    const tick = () => {
+      const el = document.getElementById('workout-elapsed');
+      if (!el) return;
+      const startedAt = this.currentWorkout && this.currentWorkout.startedAt;
+      if (!startedAt) {
+        el.classList.add('hidden');
+        return;
+      }
+      const sec = Math.max(0, Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000));
+      el.textContent = formatDuration(sec);
+      el.classList.remove('hidden');
+    };
+    tick();
+    this._workoutClockId = setInterval(tick, 1000);
+  },
+
+  stopWorkoutClock() {
+    if (this._workoutClockId) {
+      clearInterval(this._workoutClockId);
+      this._workoutClockId = null;
+    }
+    const el = document.getElementById('workout-elapsed');
+    if (el) el.classList.add('hidden');
+  },
+
   updateProgress() {
     if (!this.currentWorkout) return;
     const list = Array.isArray(this.currentWorkout.exercises) ? this.currentWorkout.exercises : [];
@@ -1565,6 +1607,9 @@ const App = {
     const finishedKey = this.draftKey(this.currentWorkout.splitId, this.currentWorkout.splitDay);
 
     delete this.currentWorkout.touched;
+    // Recorded silently for now (duration display is a later step).
+    this.currentWorkout.finishedAt = new Date().toISOString();
+    this.stopWorkoutClock();
     DB.addWorkout(this.currentWorkout);
     localStorage.removeItem('gym_current_workout');
     DB.removeDraft(finishedKey);
