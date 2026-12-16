@@ -29,6 +29,7 @@
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.4);
   --nav-height: 68px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
   color-scheme: dark;
 }
 
@@ -3508,8 +3509,8 @@ body.dragging-active * {
   justify-content: space-between;
   gap: 12px;
   background: var(--bg);
-  padding: 10px 0 8px;
-  margin: -6px 0 6px;
+  padding: calc(10px + var(--safe-top)) 16px 8px;
+  margin: -6px -16px 6px;
 }
 
 .train-top-row .page-title {
