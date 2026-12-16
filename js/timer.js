@@ -67,8 +67,9 @@ const TimerModule = {
 
   complete() {
     this.stop();
-    this.playSound();
-    this.vibrate();
+    const settings = DB.getSettings();
+    if (settings.timerSound !== false) this.playSound();
+    if (settings.timerVibration !== false) this.vibrate();
     if (this.onCompleteCallback) this.onCompleteCallback();
   },
 

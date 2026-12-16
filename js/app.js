@@ -425,6 +425,25 @@ const App = {
     }
   },
 
+  // Stored kg -> display value with Ukrainian decimal comma.
+  fmtW(kg) {
+    return String(DB.toDisplayWeight(kg)).replace('.', ',');
+  },
+
+  applyBodyWeightVisibility() {
+    const sec = document.getElementById('bodyweight-section');
+    if (sec) sec.classList.toggle('hidden', DB.getSettings().showBodyWeight === false);
+  },
+
+  refreshUnitDisplays() {
+    this.renderTrainExercises();
+    this.renderTopExercises();
+    this.renderBodyWeightChart();
+    if (this.currentExerciseName) this.renderExerciseChart(this.currentExerciseName);
+    const lbl = document.getElementById('body-weight-unit-label');
+    if (lbl) lbl.textContent = 'Вага, ' + DB.weightUnitLabel();
+  },
+
   chartColors() {
     const light = document.documentElement.dataset.theme === 'light';
     return {
@@ -443,8 +462,14 @@ const App = {
   loadSettings() {
     const settings = DB.getSettings();
     document.getElementById('setting-timer-enabled').checked = settings.timerEnabled;
+    document.getElementById('setting-timer-sound').checked = settings.timerSound !== false;
+    document.getElementById('setting-timer-vibration').checked = settings.timerVibration !== false;
+    document.getElementById('setting-bodyweight').checked = settings.showBodyWeight !== false;
     this.syncSegControl('setting-units-seg', settings.units === 'lbs' ? 'lbs' : 'kg');
     this.syncSegControl('setting-theme-seg', settings.theme === 'light' ? 'light' : 'dark');
+    this.applyBodyWeightVisibility();
+    const bwLbl = document.getElementById('body-weight-unit-label');
+    if (bwLbl) bwLbl.textContent = 'Вага, ' + DB.weightUnitLabel();
   },
 
   // === MODAL ===
@@ -889,8 +914,9 @@ const App = {
       : '';
 
     const progHint = DB.getProgressionHint(ex.name, ex.exerciseId);
+    const progStep = DB.getUnits() === 'lbs' ? '+5 lbs' : '+2,5 кг';
     const progHintHtml = progHint
-      ? `<div class="prog-hint">Плато: ${String(progHint.weight).replace('.', ',')} кг × ${progHint.reps} уже 3 тренування поспіль. ${progHint.reps >= 8 ? 'Спробуй +2,5 кг.' : 'Спробуй додати повторення або +2,5 кг.'}</div>`
+      ? `<div class="prog-hint">Плато: ${this.fmtW(progHint.weight)} ${DB.weightUnitLabel()} × ${progHint.reps} уже 3 тренування поспіль. ${progHint.reps >= 8 ? `Спробуй ${progStep}.` : `Спробуй додати повторення або ${progStep}.`}</div>`
       : '';
 
     // Technique hint from the exercise guide
@@ -1022,10 +1048,10 @@ const App = {
         <div class="set-steppers">
           <div class="stepper-compact">
             <button type="button" class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'weight', -2.5)">−</button>
-            <input type="text" class="stepper-input-compact" value="${set.weight}" placeholder="0" inputmode="decimal"
+            <input type="text" class="stepper-input-compact" value="${DB.toDisplayWeight(set.weight)}" placeholder="0" inputmode="decimal"
               oninput="App.updateSetField(${exIndex}, ${setIdx}, 'weight', this.value)">
             <button type="button" class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'weight', 2.5)">+</button>
-            <span class="stepper-unit">кг</span>
+            <span class="stepper-unit">${DB.weightUnitLabel()}</span>
           </div>
           <div class="stepper-compact">
             <button type="button" class="stepper-btn-compact" onclick="App.stepperChange(${exIndex}, ${setIdx}, 'reps', -1)">−</button>
@@ -1119,16 +1145,27 @@ const App = {
     if (!ex) return;
     const set = ex.sets[setIdx];
     if (!set) return;
-    let val = parseFloat(set[field]) || 0;
-    val += delta;
-    if (val < 0) val = 0;
-    set[field] = field === 'weight' ? Math.round(val * 10) / 10 : Math.round(val);
 
     // Write the new value straight into the visible input. A full re-render
     // here steals focus and makes the page scroll on phones.
     const row = this.setRowElement(ex, setIdx);
     const input = row && row.querySelectorAll('.stepper-input-compact')[field === 'weight' ? 0 : 1];
-    if (input) input.value = String(set[field]);
+
+    if (field === 'weight') {
+      // Step in display units (+2.5 kg / +5 lbs); storage stays kg.
+      const step = DB.getUnits() === 'lbs' ? 5 : 2.5;
+      let displayVal = (parseFloat(DB.toDisplayWeight(set.weight)) || 0) + Math.sign(delta) * step;
+      if (displayVal < 0) displayVal = 0;
+      displayVal = Math.round(displayVal * 10) / 10;
+      set.weight = DB.toStorageWeight(displayVal);
+      if (input) input.value = String(displayVal);
+    } else {
+      let val = parseFloat(set[field]) || 0;
+      val += delta;
+      if (val < 0) val = 0;
+      set[field] = Math.round(val);
+      if (input) input.value = String(set[field]);
+    }
 
     this.saveUserEdit();
   },
@@ -1145,7 +1182,8 @@ const App = {
     if (!ex) return;
     const set = ex.sets[setIdx];
     if (!set) return;
-    set[field] = value;
+    // Weight is typed in display units; storage stays kg.
+    set[field] = field === 'weight' ? DB.toStorageWeight(value) : value;
     this.saveUserEdit();
   },
 
@@ -1592,8 +1630,8 @@ const App = {
     const items = records.map(r => `
       <div class="pr-celebration-item">
         <div class="pr-celebration-name">${r.name}</div>
-        <div class="pr-celebration-val">${r.weight} кг × ${r.reps}</div>
-        <div class="pr-celebration-sub">1RM ${fmt(r.rm)} кг · було ${fmt(r.prevMax)} кг</div>
+        <div class="pr-celebration-val">${this.fmtW(r.weight)} ${DB.weightUnitLabel()} × ${r.reps}</div>
+        <div class="pr-celebration-sub">1RM ${this.fmtW(r.rm)} ${DB.weightUnitLabel()} · було ${this.fmtW(r.prevMax)} ${DB.weightUnitLabel()}</div>
       </div>`).join('');
 
     this.openModal(`
@@ -2372,7 +2410,7 @@ const App = {
         alert('Введи вагу!');
         return;
       }
-      DB.addBodyWeight({ date, weight });
+      DB.addBodyWeight({ date, weight: DB.toStorageWeight(weight) });
       document.getElementById('body-weight-input').value = '';
       this.renderBodyWeightChart();
     });
@@ -2504,8 +2542,8 @@ const App = {
       let deltaHtml;
       if (s.recentBest && s.prevBest) {
         const delta = Math.round((s.recentBest.rm - s.prevBest.rm) * 10) / 10;
-        if (delta > 0) deltaHtml = `<span class="top-ex-delta up">↑ +${fmt(delta)} кг 1RM за місяць</span>`;
-        else if (delta < 0) deltaHtml = `<span class="top-ex-delta down">↓ ${fmt(delta)} кг 1RM за місяць</span>`;
+        if (delta > 0) deltaHtml = `<span class="top-ex-delta up">↑ +${this.fmtW(delta)} ${DB.weightUnitLabel()} 1RM за місяць</span>`;
+        else if (delta < 0) deltaHtml = `<span class="top-ex-delta down">↓ ${this.fmtW(delta)} ${DB.weightUnitLabel()} 1RM за місяць</span>`;
         else deltaHtml = '<span class="top-ex-delta flat">без змін за місяць</span>';
       } else if (s.recentBest) {
         deltaHtml = '<span class="top-ex-delta flat">немає даних місяць тому</span>';
@@ -2514,7 +2552,7 @@ const App = {
       }
       return `<button type="button" class="top-ex-item" onclick="App.selectProgressExerciseByIndex(${i})">
         <span class="top-ex-name">${s.name}</span>
-        <span class="top-ex-main">${cur.weight} кг × ${cur.reps} · 1RM ${fmt(cur.rm)} кг</span>
+        <span class="top-ex-main">${this.fmtW(cur.weight)} ${DB.weightUnitLabel()} × ${cur.reps} · 1RM ${this.fmtW(cur.rm)} ${DB.weightUnitLabel()}</span>
         ${deltaHtml}
       </button>`;
     }).join('');
@@ -2562,7 +2600,7 @@ const App = {
           }
         });
         if (bestSet) {
-          dataPoints.push({ date: w.date, weight: parseFloat(bestSet.weight), reps: parseInt(bestSet.reps), rm: best1RM });
+          dataPoints.push({ date: w.date, weight: DB.toDisplayWeight(parseFloat(bestSet.weight)), reps: parseInt(bestSet.reps), rm: DB.toDisplayWeight(best1RM) });
           if (best1RM > max1RM) {
             max1RM = best1RM;
             maxWeight = parseFloat(bestSet.weight);
@@ -2583,8 +2621,8 @@ const App = {
 
     const showWeight = this.exerciseMetric === 'weight';
     const datasets = showWeight
-      ? [{ label: 'Макс. вага, кг', data: dataPoints.map(d => d.weight), borderColor: '#34c759', backgroundColor: 'rgba(52,199,89,0.1)', tension: 0.3, fill: true }]
-      : [{ label: '1RM, кг', data: dataPoints.map(d => d.rm), borderColor: '#0a84ff', backgroundColor: 'rgba(10,132,255,0.1)', tension: 0.3, fill: true }];
+      ? [{ label: 'Макс. вага, ' + DB.weightUnitLabel(), data: dataPoints.map(d => d.weight), borderColor: '#34c759', backgroundColor: 'rgba(52,199,89,0.1)', tension: 0.3, fill: true }]
+      : [{ label: '1RM, ' + DB.weightUnitLabel(), data: dataPoints.map(d => d.rm), borderColor: '#0a84ff', backgroundColor: 'rgba(10,132,255,0.1)', tension: 0.3, fill: true }];
 
     const cc = this.chartColors();
     this.exerciseChart = new Chart(document.getElementById('exercise-chart'), {
@@ -2608,8 +2646,8 @@ const App = {
       prHtml = `
         <div class="pr-card">
           <div class="pr-label">Рекорд</div>
-          <div class="pr-value">${prSet.weight} кг × ${prSet.reps}</div>
-          <div class="pr-exercise">Розрахунковий 1RM: ${max1RM} кг</div>
+          <div class="pr-value">${this.fmtW(prSet.weight)} ${DB.weightUnitLabel()} × ${prSet.reps}</div>
+          <div class="pr-exercise">Розрахунковий 1RM: ${this.fmtW(max1RM)} ${DB.weightUnitLabel()}</div>
         </div>
       `;
     }
@@ -2619,9 +2657,12 @@ const App = {
       const prev = dataPoints[dataPoints.length - 2];
       const trend = last.weight - prev.weight;
       let note = '';
-      if (trend > 0) note = `Ти ростеш. Спробуй ${last.weight + 2.5} кг × ${last.reps}.`;
-      else if (trend === 0) note = `Вага стабільна. Якщо RIR ≤ 2 — піднімай до ${last.weight + 2.5} кг.`;
-      else note = `Вага впала. Залишись на ${last.weight} кг і відпрацюй техніку.`;
+      const step = DB.getUnits() === 'lbs' ? 5 : 2.5;
+      const unit = DB.weightUnitLabel();
+      const fnum = v => String(Math.round(v * 10) / 10).replace('.', ',');
+      if (trend > 0) note = `Ти ростеш. Спробуй ${fnum(last.weight + step)} ${unit} × ${last.reps}.`;
+      else if (trend === 0) note = `Вага стабільна. Якщо RIR ≤ 2 — піднімай до ${fnum(last.weight + step)} ${unit}.`;
+      else note = `Вага впала. Залишись на ${fnum(last.weight)} ${unit} і відпрацюй техніку.`;
       forecastHtml = `
         <div class="forecast-card">
           <div class="forecast-label">Прогноз</div>
@@ -2654,7 +2695,7 @@ const App = {
       this.bodyWeightChart = null;
       canvas.classList.add('hidden');
       const hint = weights.length === 1
-        ? `Перший запис: ${weights[0].weight} кг. Додай ще один, щоб побачити графік.`
+        ? `Перший запис: ${this.fmtW(weights[0].weight)} ${DB.weightUnitLabel()}. Додай ще один, щоб побачити графік.`
         : 'Додай свою вагу, щоб побачити графік прогресу.';
       const hintEl = document.getElementById('body-weight-hint');
       hintEl.textContent = hint;
@@ -2667,8 +2708,8 @@ const App = {
 
     const ctx = canvas.getContext('2d');
 
-    // Auto-scale Y axis to data range with padding
-    const values = weights.map(w => w.weight);
+    // Auto-scale Y axis to data range with padding (in display units)
+    const values = weights.map(w => DB.toDisplayWeight(w.weight));
     const minVal = Math.min(...values);
     const maxVal = Math.max(...values);
     const padding = Math.max((maxVal - minVal) * 0.15, 1);
@@ -2680,7 +2721,7 @@ const App = {
       type: 'line',
       data: {
         labels: weights.map(w => formatDate(w.date)),
-        datasets: [{ label: 'Вага тіла, кг', data: weights.map(w => w.weight), borderColor: '#0a84ff', backgroundColor: 'rgba(10,132,255,0.1)', tension: 0.3, fill: true }],
+        datasets: [{ label: 'Вага тіла, ' + DB.weightUnitLabel(), data: weights.map(w => DB.toDisplayWeight(w.weight)), borderColor: '#0a84ff', backgroundColor: 'rgba(10,132,255,0.1)', tension: 0.3, fill: true }],
       },
       options: {
         responsive: true,
@@ -2948,7 +2989,7 @@ const App = {
     const exCount = w.exercises ? w.exercises.length : 0;
     const exWord = this.pluralize(exCount, 'вправа', 'вправи', 'вправ');
     const setsHtml = w.exercises ? w.exercises.map(e => {
-      const setsStr = e.sets.map(s => `${s.warmup ? 'W ' : ''}${s.weight}×${s.reps}${s.rir ? ` @${s.rir}` : ''}`).join(' / ');
+      const setsStr = e.sets.map(s => `${s.warmup ? 'W ' : ''}${DB.toDisplayWeight(s.weight)}×${s.reps}${s.rir ? ` @${s.rir}` : ''}`).join(' / ');
       const notes = e.sets.filter(s => s.note).map(s => `<div class="archive-note">${s.note}</div>`).join('');
       const workTotal = e.sets.filter(s => !s.warmup).length;
       const doneCount = e.sets.filter(s => !s.warmup && this.isSetDone(s)).length;
@@ -3213,6 +3254,25 @@ const App = {
       DB.saveSettings(settings);
     });
 
+    document.getElementById('setting-timer-sound').addEventListener('change', (e) => {
+      const settings = DB.getSettings();
+      settings.timerSound = e.target.checked;
+      DB.saveSettings(settings);
+    });
+
+    document.getElementById('setting-timer-vibration').addEventListener('change', (e) => {
+      const settings = DB.getSettings();
+      settings.timerVibration = e.target.checked;
+      DB.saveSettings(settings);
+    });
+
+    document.getElementById('setting-bodyweight').addEventListener('change', (e) => {
+      const settings = DB.getSettings();
+      settings.showBodyWeight = e.target.checked;
+      DB.saveSettings(settings);
+      this.applyBodyWeightVisibility();
+    });
+
     document.querySelectorAll('#setting-theme-seg .seg-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const settings = DB.getSettings();
@@ -3229,6 +3289,7 @@ const App = {
         settings.units = btn.dataset.value;
         DB.saveSettings(settings);
         this.syncSegControl('setting-units-seg', settings.units);
+        this.refreshUnitDisplays();
       });
     });
 
@@ -3245,12 +3306,12 @@ const App = {
 
     document.getElementById('btn-export-csv').addEventListener('click', () => {
       const workouts = DB.getWorkouts();
-      let csv = 'Date,Split,Day,Exercise,Set,Weight,Reps,RIR,Note,Type,ExerciseNote\n';
+      let csv = 'Date,Split,Day,Exercise,Set,Weight,Reps,RIR,Note,Type,ExerciseNote,Unit\n';
       workouts.forEach(w => {
         if (!w.exercises) return;
         w.exercises.forEach(ex => {
           ex.sets.forEach((s, i) => {
-            csv += `"${w.date}","${w.splitName || ''}","${w.splitDay || ''}","${ex.name}",${i + 1},${s.weight || ''},${s.reps || ''},${s.rir || ''},"${(s.note || '').replace(/"/g, '""')}",${s.warmup ? '"warmup"' : '"workup"'},"${(ex.note || '').replace(/"/g, '""')}"\n`;
+            csv += `"${w.date}","${w.splitName || ''}","${w.splitDay || ''}","${ex.name}",${i + 1},${DB.toDisplayWeight(s.weight)},${s.reps || ''},${s.rir || ''},"${(s.note || '').replace(/"/g, '""')}",${s.warmup ? '"warmup"' : '"workup"'},"${(ex.note || '').replace(/"/g, '""')}","${DB.getUnits()}"\n`;
           });
         });
       });
@@ -3398,7 +3459,7 @@ const App = {
     lines.forEach(line => {
       const vals = parseLine(line);
       if (vals.length < 5) { skipped++; return; }
-      const [date, splitName, splitDay, exName, , weight, reps, rir, note, type, exNote] = vals.map(v => String(v).trim());
+      const [date, splitName, splitDay, exName, , weight, reps, rir, note, type, exNote, unit] = vals.map(v => String(v).trim());
       if (!DB.isISODate(date) || !exName) { skipped++; return; }
 
       const key = `${date}|${splitName}|${splitDay}`;
@@ -3413,7 +3474,11 @@ const App = {
         w.exercises.push(ex);
       }
       if (!ex.note && exNote) ex.note = exNote;
-      ex.sets.push({ weight: weight || '', reps: reps || '', rir: rir || '', note: note || '', done: false, warmup: type === 'warmup' });
+      // CSV weights may be in lbs; storage is always kg.
+      const storedWeight = weight && unit === 'lbs' && Number.isFinite(parseFloat(weight))
+        ? String(Math.round((parseFloat(weight) / DB.KG_TO_LB) * 10) / 10)
+        : weight;
+      ex.sets.push({ weight: storedWeight || '', reps: reps || '', rir: rir || '', note: note || '', done: false, warmup: type === 'warmup' });
     });
 
     if (byWorkout.size === 0) {

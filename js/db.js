@@ -197,6 +197,31 @@ const DB = {
     this.saveExercises(exercises);
   },
 
+  // --- Units (storage is always kg; display converts) ---
+  KG_TO_LB: 2.20462,
+
+  getUnits() {
+    return this.getSettings().units === 'lbs' ? 'lbs' : 'kg';
+  },
+
+  weightUnitLabel() {
+    return this.getUnits() === 'lbs' ? 'lbs' : 'кг';
+  },
+
+  toDisplayWeight(kg) {
+    if (kg === '' || kg === null || kg === undefined) return '';
+    const w = parseFloat(kg);
+    if (!Number.isFinite(w)) return kg;
+    return this.getUnits() === 'lbs' ? Math.round(w * this.KG_TO_LB * 10) / 10 : w;
+  },
+
+  toStorageWeight(display) {
+    if (display === '' || display === null || display === undefined) return '';
+    const w = parseFloat(display);
+    if (!Number.isFinite(w)) return display;
+    return this.getUnits() === 'lbs' ? Math.round(w / this.KG_TO_LB * 10) / 10 : w;
+  },
+
   // --- Body weight ---
   getBodyWeights() {
     return this.get(this.KEYS.BODY_WEIGHT, []);
@@ -270,9 +295,12 @@ const DB = {
   getSettings() {
     return this.get(this.KEYS.SETTINGS, {
       timerEnabled: true,
+      timerSound: true,
+      timerVibration: true,
       defaultRestTime: 90,
       units: 'kg',
       theme: 'dark',
+      showBodyWeight: true,
     });
   },
 
@@ -295,7 +323,7 @@ const DB = {
         // Warm-up sets are not part of the last working performance.
         const workSets = ex.sets.filter(s => !s.warmup);
         const shown = workSets.length > 0 ? workSets : ex.sets;
-        const setsStr = shown.map(s => `${s.weight}×${s.reps}`).join('/');
+        const setsStr = shown.map(s => `${this.toDisplayWeight(s.weight)}×${s.reps}`).join('/');
         return {
           date: w.date,
           sets: shown,
@@ -468,6 +496,9 @@ const DB = {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     const out = { ...this.getSettings() };
     if (typeof raw.timerEnabled === 'boolean') out.timerEnabled = raw.timerEnabled;
+    if (typeof raw.timerSound === 'boolean') out.timerSound = raw.timerSound;
+    if (typeof raw.timerVibration === 'boolean') out.timerVibration = raw.timerVibration;
+    if (typeof raw.showBodyWeight === 'boolean') out.showBodyWeight = raw.showBodyWeight;
     if (raw.defaultRestTime !== undefined && Number.isFinite(Number(raw.defaultRestTime))) {
       out.defaultRestTime = Math.max(5, Math.min(600, Number(raw.defaultRestTime)));
     }
