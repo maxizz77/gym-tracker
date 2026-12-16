@@ -907,6 +907,19 @@ const App = {
     return label;
   },
 
+  // Plate increment by equipment: barbell 1.25 kg, dumbbells 2 kg,
+  // cable/stack machines 5 kg, everything else 2.5 kg.
+  equipmentStepKg(ex) {
+    const guideEx = ex && DB.getExercises().find(e => e.id === ex.exerciseId || e.name === ex.name);
+    const src = guideEx || ex || {};
+    const equipment = (src.equipment || '').toLowerCase();
+    const name = (src.name || '').toLowerCase();
+    if (equipment.includes('гантел') || name.includes('гантел')) return 2;
+    if (equipment.includes('штан') || name.includes('штан') || name.includes('грифа')) return 1.25;
+    if (equipment.includes('тренажер') || /кросовер|блок|трос|канат/.test(name)) return 5;
+    return 2.5;
+  },
+
   // Default rep goal: 8 for main compound lifts, 12 for accessories.
   // A per-exercise override (goalReps in the guide) always wins.
   defaultGoalReps(ex) {
@@ -978,8 +991,8 @@ const App = {
 
     const plateau = DB.getProgressionHint(ex.name, ex.exerciseId);
     const unit = DB.weightUnitLabel();
-    const stepKg = DB.getUnits() === 'lbs' ? 5 / DB.KG_TO_LB : 2.5;
-    const upWeight = Math.round((top.weight + stepKg) * 10) / 10;
+    const stepKg = this.equipmentStepKg(guideEx || ex);
+    const upWeight = Math.round((top.weight + stepKg) * 100) / 100;
     const lastTxt = `${this.fmtW(top.weight)} ${unit} × ${top.reps}`;
     const rirTxt = rir !== null ? `, RIR ${rir}` : '';
 
@@ -1305,14 +1318,17 @@ const App = {
     const input = row && row.querySelectorAll('.stepper-input-compact')[field === 'weight' ? 0 : 1];
 
     if (field === 'weight') {
-      // Step in display units (+2.5 kg / +5 lbs); storage stays kg.
-      const step = DB.getUnits() === 'lbs' ? 5 : 2.5;
-      let displayVal = (parseFloat(DB.toDisplayWeight(set.weight)) || 0) + Math.sign(delta) * step;
-      if (displayVal < 0) displayVal = 0;
-      displayVal = Math.round(displayVal * 10) / 10;
-      set.weight = DB.toStorageWeight(displayVal);
+      // Step by equipment increments (barbell 1.25 / dumbbells 2 / cable 5 kg),
+      // snapped to that grid; storage stays kg.
+      const stepKg = this.equipmentStepKg(ex);
+      const curKg = parseFloat(set.weight) || 0;
+      let nextKg = curKg + Math.sign(delta) * stepKg;
+      if (nextKg < 0) nextKg = 0;
+      nextKg = Math.round(nextKg / stepKg) * stepKg;
+      nextKg = Math.round(nextKg * 100) / 100;
+      set.weight = nextKg;
       set._edited = true;
-      if (input) input.value = String(displayVal);
+      if (input) input.value = String(DB.toDisplayWeight(nextKg));
     } else {
       let val = parseFloat(set[field]) || 0;
       val += delta;

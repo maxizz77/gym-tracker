@@ -3462,3 +3462,21 @@ body.dragging-active * {
 .guide-goal-input {
   width: 90px;
 }
+
+/* === COACH CARD COMPACT === */
+.coach-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+
+.coach-target {
+  font-size: 1.15rem;
+}
+
+.coach-reason {
+  font-size: 0.75rem;
+}
+
+.coach-actions {
+  margin-top: 8px;
+}
