@@ -907,7 +907,8 @@ const App = {
     return label;
   },
 
-  // Plate increment by equipment: barbell 1.25 kg, dumbbells 2 kg,
+  // Plate increment by equipment (total weight): barbell 2.5 kg
+  // (1.25 kg plates go on both sides), dumbbells 2 kg,
   // cable/stack machines 5 kg, everything else 2.5 kg.
   equipmentStepKg(ex) {
     const guideEx = ex && DB.getExercises().find(e => e.id === ex.exerciseId || e.name === ex.name);
@@ -915,7 +916,7 @@ const App = {
     const equipment = (src.equipment || '').toLowerCase();
     const name = (src.name || '').toLowerCase();
     if (equipment.includes('гантел') || name.includes('гантел')) return 2;
-    if (equipment.includes('штан') || name.includes('штан') || name.includes('грифа')) return 1.25;
+    if (equipment.includes('штан') || name.includes('штан') || name.includes('грифа')) return 2.5;
     if (equipment.includes('тренажер') || /кросовер|блок|трос|канат/.test(name)) return 5;
     return 2.5;
   },
@@ -1318,7 +1319,7 @@ const App = {
     const input = row && row.querySelectorAll('.stepper-input-compact')[field === 'weight' ? 0 : 1];
 
     if (field === 'weight') {
-      // Step by equipment increments (barbell 1.25 / dumbbells 2 / cable 5 kg),
+      // Step by equipment increments (barbell 2.5 / dumbbells 2 / cable 5 kg),
       // snapped to that grid; storage stays kg.
       const stepKg = this.equipmentStepKg(ex);
       const curKg = parseFloat(set.weight) || 0;
