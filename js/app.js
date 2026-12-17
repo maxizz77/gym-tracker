@@ -1880,10 +1880,17 @@ const App = {
     const finishedKey = this.draftKey(this.currentWorkout.splitId, this.currentWorkout.splitDay);
 
     delete this.currentWorkout.touched;
-    // Recorded silently for now (duration display is a later step).
     this.currentWorkout.finishedAt = new Date().toISOString();
     this.stopWorkoutClock();
-    DB.addWorkout(this.currentWorkout);
+
+    // Draft and active workout are cleared only after a confirmed write.
+    // On failure everything stays intact so the user can retry.
+    const savedWorkout = DB.addWorkout(this.currentWorkout);
+    if (!savedWorkout) {
+      alert('Не вдалося зберегти тренування. Звільніть місце або зробіть резервну копію в Налаштуваннях і спробуйте ще раз.');
+      if (this.currentWorkout.startedAt) this.startWorkoutClock();
+      return;
+    }
     localStorage.removeItem('gym_current_workout');
     DB.removeDraft(finishedKey);
 
@@ -3745,7 +3752,11 @@ const App = {
       alert('Не вдалося зберегти тренування.');
       return;
     }
-    DB.updateWorkout(edit.id, { date: clean.date, exercises: clean.exercises });
+    const updated = DB.updateWorkout(edit.id, { date: clean.date, exercises: clean.exercises });
+    if (!updated) {
+      alert('Не вдалося зберегти зміни. Звільніть місце або зробіть резервну копію в Налаштуваннях і спробуйте ще раз.');
+      return;
+    }
     this._archiveEdit = null;
     this.renderArchiveTab();
     this.showToast('Тренування оновлено');

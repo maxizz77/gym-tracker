@@ -120,9 +120,12 @@ const DB = {
 
   addWorkout(workout) {
     const workouts = this.getWorkouts();
+    // Idempotent by id: a retry after a failed/ambiguous write must not duplicate.
+    if (workout && workout.id && workouts.some(w => w.id === workout.id)) {
+      return workout;
+    }
     workouts.push(workout);
-    this.saveWorkouts(workouts);
-    return workout;
+    return this.saveWorkouts(workouts) ? workout : null;
   },
 
   updateWorkout(id, updates) {
@@ -130,8 +133,7 @@ const DB = {
     const idx = workouts.findIndex(w => w.id === id);
     if (idx !== -1) {
       workouts[idx] = { ...workouts[idx], ...updates };
-      this.saveWorkouts(workouts);
-      return workouts[idx];
+      return this.saveWorkouts(workouts) ? workouts[idx] : null;
     }
     return null;
   },
