@@ -965,7 +965,7 @@ const App = {
 
   // Deterministic next-session suggestion from the last performed sets,
   // their RIR and the rep goal. Returns null when there is no signal.
-  getCoachHint(ex) {
+  historyCoachHint(ex) {
     if (!ex || this.isCoachDismissed(ex.name)) return null;
     const lastPerf = DB.getLastPerformance(ex.name, ex.exerciseId);
     if (!lastPerf || !lastPerf.sets || !lastPerf.sets.length) return null;
@@ -1028,14 +1028,103 @@ const App = {
         reason: `Минулого разу ${lastTxt}${rirTxt}. Ціль — ${goal} повторів при тій самій вазі.`,
       };
     }
+    // Far below goal at near-failure RIR: honest lighter option.
+    if (top.reps <= goal - 4 && rir !== null && rir <= 1) {
+      const lighter = Math.round((top.weight - stepKg) * 100) / 100;
+      if (lighter > 0) {
+        return {
+          weightKg: lighter, repsLow: Math.max(1, top.reps), repsHigh: Math.min(goal, top.reps + 2),
+          reason: `Минулого разу ${lastTxt} із RIR ${rir} — далеко від цілі ${goal}. Скинь трохи вагу і закріпи результат.`,
+        };
+      }
+    }
     return null;
+  },
+
+  coachCardHtml(hint, exIndex, exId) {
+    return `<div class="coach-card" id="coach-${exId}">
+        <div class="coach-head">
+          <span class="coach-label">Ціль на сьогодні</span>
+        </div>
+        <div class="coach-target">${this.fmtW(hint.weightKg)} ${DB.weightUnitLabel()} × ${hint.repsLow === hint.repsHigh ? hint.repsHigh : `${hint.repsLow}–${hint.repsHigh}`}</div>
+        <div class="coach-reason">${hint.reason}</div>
+        <div class="coach-actions">
+          <button type="button" class="btn btn-primary btn-sm" onclick="event.stopPropagation(); App.applyCoachHint(${exIndex})">Застосувати</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); App.dismissCoachHint(${exIndex})">Відхилити</button>
+        </div>
+      </div>`;
+  },
+
+  // History-based hint, adapted live to sets already performed today.
+  getCoachHint(ex) {
+    const base = this.historyCoachHint(ex);
+    if (!base || !ex || !Array.isArray(ex.sets)) return base;
+    const cur = ex.sets.filter(s => !s.warmup && (this.isSetDone(s) || s._edited) && s.weight && s.reps);
+    if (!cur.length) return base;
+    const last = cur[cur.length - 1];
+    const w = parseFloat(last.weight), r = parseInt(last.reps, 10);
+    if (!Number.isFinite(w) || !Number.isFinite(r)) return base;
+    const lastRir = parseInt(last.rir, 10);
+    const rir = Number.isFinite(lastRir) ? lastRir : null;
+    const unit = DB.weightUnitLabel();
+    const lastTxt = `${this.fmtW(w)} ${unit} × ${r}`;
+    const rirTxt = rir !== null ? `, RIR ${rir}` : '';
+    const stepKg = this.equipmentStepKg(ex);
+    const round2 = v => Math.round(v * 100) / 100;
+
+    if (r >= base.repsHigh && (rir === null || rir <= 2)) {
+      return {
+        weightKg: round2(w + stepKg), repsLow: base.repsLow, repsHigh: base.repsHigh,
+        reason: `Щойно було ${lastTxt}${rirTxt} — зайшло легко. Наступний підхід важчий.`,
+      };
+    }
+    if (r < base.repsLow) {
+      if (r <= base.repsLow - 3 && w - stepKg > 0) {
+        return {
+          weightKg: round2(w - stepKg), repsLow: Math.max(1, r), repsHigh: base.repsHigh,
+          reason: `Щойно ${lastTxt} — нижче запланованого діапазону. Наступний підхід легший, щоб закріпити техніку.`,
+        };
+      }
+      return {
+        weightKg: w, repsLow: r, repsHigh: base.repsHigh,
+        reason: `Щойно ${lastTxt}${rirTxt} — нижче цілі. Тримай цю вагу й добивай повтори.`,
+      };
+    }
+    if (r >= base.repsLow && r <= base.repsHigh) {
+      return {
+        weightKg: w, repsLow: base.repsLow, repsHigh: base.repsHigh,
+        reason: `Щойно ${lastTxt} — у запланованому діапазоні. Тримай цю вагу на наступний підхід.`,
+      };
+    }
+    return base;
+  },
+
+  // Recompute the hint card in place after a set is checked/unchecked,
+  // without re-rendering the whole list (scroll stability).
+  refreshCoachCard(exIndex) {
+    const ex = this.currentWorkout && this.currentWorkout.exercises[exIndex];
+    if (!ex) return;
+    const hint = this.getCoachHint(ex);
+    if (!this._coachHints) this._coachHints = {};
+    if (hint) this._coachHints[exIndex] = hint;
+    else delete this._coachHints[exIndex];
+
+    const body = document.getElementById('body-' + ex.id);
+    if (!body) return;
+    const existing = document.getElementById('coach-' + ex.id);
+    if (existing) existing.remove();
+    if (!hint) return;
+    const tpl = document.createElement('div');
+    tpl.innerHTML = this.coachCardHtml(hint, exIndex, ex.id);
+    body.insertBefore(tpl.firstElementChild, body.firstChild);
   },
 
   applyCoachHint(exIndex) {
     const ex = this.currentWorkout && this.currentWorkout.exercises[exIndex];
     const hint = this._coachHints && this._coachHints[exIndex];
     if (!ex || !hint) return;
-    let setIdx = (ex.sets || []).findIndex(s => !s.warmup);
+    let setIdx = (ex.sets || []).findIndex(s => !s.warmup && !s.weight && !s.reps);
+    if (setIdx < 0) setIdx = (ex.sets || []).findIndex(s => !s.warmup);
     if (setIdx < 0) setIdx = 0;
     const set = ex.sets && ex.sets[setIdx];
     if (!set) return;
@@ -1066,18 +1155,7 @@ const App = {
     if (!this._coachHints) this._coachHints = {};
     if (coachHint) this._coachHints[exIndex] = coachHint;
     else delete this._coachHints[exIndex];
-    const coachHtml = coachHint ? `
-      <div class="coach-card" id="coach-${ex.id}">
-        <div class="coach-head">
-          <span class="coach-label">Ціль на сьогодні</span>
-        </div>
-        <div class="coach-target">${this.fmtW(coachHint.weightKg)} ${DB.weightUnitLabel()} × ${coachHint.repsLow === coachHint.repsHigh ? coachHint.repsHigh : `${coachHint.repsLow}–${coachHint.repsHigh}`}</div>
-        <div class="coach-reason">${coachHint.reason}</div>
-        <div class="coach-actions">
-          <button type="button" class="btn btn-primary btn-sm" onclick="event.stopPropagation(); App.applyCoachHint(${exIndex})">Застосувати</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); App.dismissCoachHint(${exIndex})">Відхилити</button>
-        </div>
-      </div>` : '';
+    const coachHtml = coachHint ? this.coachCardHtml(coachHint, exIndex, ex.id) : '';
 
     const progHint = coachHint ? null : DB.getProgressionHint(ex.name, ex.exerciseId);
     const progStep = DB.getUnits() === 'lbs' ? '+5 lbs' : '+2,5 кг';
@@ -1281,6 +1359,7 @@ const App = {
       if (btn) btn.classList.toggle('checked', set.done);
     }
     if (set.done) this.stampWorkoutStart();
+    this.refreshCoachCard(exIndex);
     this.updateProgress();
     this.saveUserEdit();
   },
