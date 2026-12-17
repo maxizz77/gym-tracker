@@ -670,13 +670,43 @@ const DB = {
   applyImport(prepared) {
     if (!prepared || !prepared.ok) return false;
     const s = prepared.sections;
-    if (s.workouts) this.saveWorkouts(s.workouts);
-    if (s.exercises) this.saveExercises(s.exercises);
-    if (s.bodyWeight) this.saveBodyWeights(s.bodyWeight);
-    if (s.splits) this.saveSplits(s.splits);
-    if (s.settings) this.saveSettings(s.settings);
-    if (s.drafts) this.saveDrafts(s.drafts);
-    this.setSchemaVersion(this.SCHEMA_VERSION);
+
+    // Transactional import: snapshot raw storage first; if any write
+    // fails, roll back to the exact previous state instead of leaving
+    // a partial import that looks successful.
+    const snapshot = {};
+    Object.values(this.KEYS).forEach(k => {
+      try { snapshot[k] = localStorage.getItem(k); } catch (e) { snapshot[k] = null; }
+    });
+    const rollback = () => {
+      Object.keys(snapshot).forEach(k => {
+        try {
+          if (snapshot[k] === null) localStorage.removeItem(k);
+          else localStorage.setItem(k, snapshot[k]);
+        } catch (e) {
+          console.error('Import rollback failed for', k, e);
+        }
+      });
+    };
+
+    const writes = [];
+    if (s.workouts) writes.push(() => this.saveWorkouts(s.workouts));
+    if (s.exercises) writes.push(() => this.saveExercises(s.exercises));
+    if (s.bodyWeight) writes.push(() => this.saveBodyWeights(s.bodyWeight));
+    if (s.splits) writes.push(() => this.saveSplits(s.splits));
+    if (s.settings) writes.push(() => this.saveSettings(s.settings));
+    if (s.drafts) writes.push(() => this.saveDrafts(s.drafts));
+
+    for (const write of writes) {
+      if (!write()) {
+        rollback();
+        return false;
+      }
+    }
+    if (!this.setSchemaVersion(this.SCHEMA_VERSION)) {
+      rollback();
+      return false;
+    }
     return true;
   },
 
@@ -696,8 +726,7 @@ const DB = {
   importAll(data) {
     const prepared = this.prepareImport(data);
     if (!prepared.ok) return false;
-    this.applyImport(prepared);
-    return true;
+    return this.applyImport(prepared);
   },
 };
 

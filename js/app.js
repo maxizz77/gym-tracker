@@ -4176,7 +4176,10 @@ const App = {
       '\n\nПоточні дані буде замінено.';
     if (!confirm(msg)) return;
 
-    DB.applyImport(prepared);
+    if (!DB.applyImport(prepared)) {
+      showResult('Імпорт не вдався: не вистачає місця в сховищі. Дані не змінено.', true);
+      return;
+    }
     this.afterImportRefresh();
 
     showResult(
@@ -4289,7 +4292,10 @@ const App = {
       (notes.length ? `\n${notes.join(', ')}.` : '');
     if (!confirm(msg)) return;
 
-    DB.saveWorkouts([...existing, ...toAdd]);
+    if (!DB.saveWorkouts([...existing, ...toAdd])) {
+      showResult('Не вдалося зберегти тренування: не вистачає місця в сховищі.', true);
+      return;
+    }
     this.afterImportRefresh();
     showResult(
       `Додано ${toAdd.length} тренувань.` + (notes.length ? ` ${notes.join('; ')}.` : ''),
