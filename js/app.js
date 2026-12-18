@@ -1603,7 +1603,7 @@ const App = {
             </div>
             <span class="picker-ex-toggle">▼</span>
           </div>
-          <div class="picker-ex-body">
+          <div class="picker-ex-body"><div class="picker-ex-anim">${ExerciseAnimation.render(ex)}</div>
             ${ex.technique ? `<div class="ex-card-section"><div class="ex-card-section-title">Техніка</div><div class="ex-card-section-text">${ex.technique}</div></div>` : ''}
             ${ex.synergists && ex.synergists.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Синергісти</div><div class="ex-card-section-text">${ex.synergists.join(', ')}</div></div>` : ''}
             ${ex.alternatives && ex.alternatives.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Альтернативи</div><div class="ex-card-section-text">${ex.alternatives.join(', ')}</div></div>` : ''}
@@ -1614,7 +1614,7 @@ const App = {
     }).join('');
 
     this.openModal(`
-      <div class="modal-title">${(swapIndex !== null || this._pickerForArchiveEdit) ? 'Замінити вправу' : 'Додати вправу'}</div>
+      <div class="modal-head"><div class="modal-title">${(swapIndex !== null || this._pickerForArchiveEdit) ? 'Замінити вправу' : 'Додати вправу'}</div><button type="button" class="icon-btn modal-close" onclick="App.closeModal()" title="Закрити">✕</button></div>
       <div class="search-box" style="margin-bottom:10px;">
         <input type="text" class="input" id="picker-search" placeholder="Пошук вправи..." oninput="App.searchExercisePicker('${swapIndex !== null ? swapIndex : 'null'}', this.value)">
       </div>
@@ -1654,7 +1654,7 @@ const App = {
             </div>
             <span class="picker-ex-toggle">▼</span>
           </div>
-          <div class="picker-ex-body">
+          <div class="picker-ex-body"><div class="picker-ex-anim">${ExerciseAnimation.render(ex)}</div>
             ${ex.technique ? `<div class="ex-card-section"><div class="ex-card-section-title">Техніка</div><div class="ex-card-section-text">${ex.technique}</div></div>` : ''}
             ${ex.synergists && ex.synergists.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Синергісти</div><div class="ex-card-section-text">${ex.synergists.join(', ')}</div></div>` : ''}
             ${ex.alternatives && ex.alternatives.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Альтернативи</div><div class="ex-card-section-text">${ex.alternatives.join(', ')}</div></div>` : ''}
@@ -1692,7 +1692,7 @@ const App = {
             </div>
             <span class="picker-ex-toggle">▼</span>
           </div>
-          <div class="picker-ex-body">
+          <div class="picker-ex-body"><div class="picker-ex-anim">${ExerciseAnimation.render(ex)}</div>
             ${ex.technique ? `<div class="ex-card-section"><div class="ex-card-section-title">Техніка</div><div class="ex-card-section-text">${ex.technique}</div></div>` : ''}
             ${ex.synergists && ex.synergists.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Синергісти</div><div class="ex-card-section-text">${ex.synergists.join(', ')}</div></div>` : ''}
             ${ex.alternatives && ex.alternatives.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Альтернативи</div><div class="ex-card-section-text">${ex.alternatives.join(', ')}</div></div>` : ''}
@@ -2216,25 +2216,25 @@ const App = {
     }
 
     container.innerHTML = splits.map(split => {
-      const daysStr = split.days.map(d => d.label ? `${d.name} (${d.label})` : d.name).join(' / ');
+      const daysHtml = split.days.map(d => `<span class="split-day-chip">${d.name}${d.label ? ` · ${d.label}` : ''}</span>`).join('');
       const exCount = split.days.reduce((acc, d) => acc + (d.exerciseIds ? d.exerciseIds.length : 0), 0);
       const exWord = this.pluralize(exCount, 'вправа', 'вправи', 'вправ');
       return `
         <div class="split-card" data-ex-id="${split.id}">
           <div class="split-card-header">
             <span class="drag-handle" title="Утримуйте, щоб перемістити">⠿</span>
-            <div>
-              <div class="split-card-title">${split.name}</div>
-              <div class="split-card-days">${daysStr}</div>
-            </div>
-            <div style="display:flex; gap:6px; align-items:center;">
+            <div class="split-card-title">${split.name}</div>
+          </div>
+          <div class="split-card-days">${daysHtml}</div>
+          <div class="split-card-footer">
+            <div class="split-card-exercises">${exCount} ${exWord}</div>
+            <div class="split-card-actions">
               <button class="btn btn-sm btn-outline" onclick="App.startSplit('${split.id}')">Почати</button>
               <button class="btn btn-sm btn-ghost" onclick="App.duplicateSplit('${split.id}')" title="Дублювати">⧉</button>
               <button class="icon-btn" onclick="App.openSplitEditor('${split.id}')">✎</button>
               <button class="icon-btn danger" onclick="App.deleteSplit('${split.id}')">✕</button>
             </div>
           </div>
-          <div class="split-card-exercises">${exCount} ${exWord}</div>
         </div>
       `;
     }).join('');

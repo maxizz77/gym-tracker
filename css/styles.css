@@ -3499,6 +3499,89 @@ body.dragging-active * {
   padding-bottom: 10px;
 }
 
+/* === MODAL HEAD + PICKER ANIMATION === */
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.modal-head .modal-title {
+  margin-bottom: 0;
+}
+
+.modal-close {
+  flex-shrink: 0;
+}
+
+.picker-ex-anim {
+  display: flex;
+  justify-content: center;
+  margin: 12px 0 4px;
+}
+
+.picker-ex-anim .exa-plate {
+  width: 130px;
+  height: 173px;
+}
+
+/* === SPLIT CARD STRUCTURE === */
+.split-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-bottom: 0;
+}
+
+.split-card-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.05rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.split-card-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.split-card-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.split-day-chip {
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.split-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.split-card-exercises {
+  margin-top: 0;
+}
+
 /* === TRAIN HEADER (sticky title + finish) === */
 .train-top-row {
   position: sticky;
