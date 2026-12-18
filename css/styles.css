@@ -120,7 +120,7 @@ body {
   position: relative;
   z-index: 1;
   display: none;
-  padding: 20px 16px 24px;
+  padding: calc(20px + var(--safe-top)) 16px 24px;
   animation: pageIn 0.25s ease-out;
 }
 
@@ -3539,7 +3539,7 @@ body.dragging-active * {
 .split-card-title {
   flex: 1;
   min-width: 0;
-  font-size: 1.05rem;
+  font-size: 1rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3550,6 +3550,22 @@ body.dragging-active * {
   gap: 6px;
   align-items: center;
   flex-shrink: 0;
+}
+
+.split-card-actions .btn-sm {
+  padding: 6px 10px;
+}
+
+.split-card-actions .btn-ghost {
+  width: 30px;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.split-card-actions .icon-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
 }
 
 .split-card-days {
@@ -3570,16 +3586,25 @@ body.dragging-active * {
   white-space: nowrap;
 }
 
-.split-card-footer {
+.split-card {
+  padding: 12px 14px;
+}
+
+.split-card-meta-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 12px;
+  margin-top: 10px;
+}
+
+.split-card-days {
+  margin-top: 0;
 }
 
 .split-card-exercises {
   margin-top: 0;
+  flex-shrink: 0;
 }
 
 /* === TRAIN HEADER (sticky title + finish) === */

@@ -2216,7 +2216,7 @@ const App = {
     }
 
     container.innerHTML = splits.map(split => {
-      const daysHtml = split.days.map(d => `<span class="split-day-chip">${d.name}${d.label ? ` · ${d.label}` : ''}</span>`).join('');
+      const daysHtml = split.days.map(d => `<span class="split-day-chip">${[d.name, d.label].filter(Boolean).join(' · ')}</span>`).join('');
       const exCount = split.days.reduce((acc, d) => acc + (d.exerciseIds ? d.exerciseIds.length : 0), 0);
       const exWord = this.pluralize(exCount, 'вправа', 'вправи', 'вправ');
       return `
@@ -2224,12 +2224,12 @@ const App = {
           <div class="split-card-header">
             <span class="drag-handle" title="Утримуйте, щоб перемістити">⠿</span>
             <div class="split-card-title">${split.name}</div>
+            <button class="btn btn-sm btn-outline" onclick="App.startSplit('${split.id}')">Почати</button>
           </div>
-          <div class="split-card-days">${daysHtml}</div>
-          <div class="split-card-footer">
+          <div class="split-card-meta-row">
+            <div class="split-card-days">${daysHtml}</div>
             <div class="split-card-exercises">${exCount} ${exWord}</div>
             <div class="split-card-actions">
-              <button class="btn btn-sm btn-outline" onclick="App.startSplit('${split.id}')">Почати</button>
               <button class="btn btn-sm btn-ghost" onclick="App.duplicateSplit('${split.id}')" title="Дублювати">⧉</button>
               <button class="icon-btn" onclick="App.openSplitEditor('${split.id}')">✎</button>
               <button class="icon-btn danger" onclick="App.deleteSplit('${split.id}')">✕</button>
