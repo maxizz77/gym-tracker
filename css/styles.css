@@ -3584,6 +3584,9 @@ body.dragging-active * {
   font-weight: 600;
   color: var(--text-secondary);
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .split-card {
@@ -3592,6 +3595,7 @@ body.dragging-active * {
 
 .split-card-meta-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -3600,6 +3604,12 @@ body.dragging-active * {
 
 .split-card-days {
   margin-top: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.split-card-actions {
+  margin-left: auto;
 }
 
 .split-card-exercises {
