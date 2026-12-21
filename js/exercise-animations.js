@@ -18,6 +18,7 @@ const EXA_IMG_BASE = 'assets/exa/';
 const EXA_REALISTIC = new Set([
   'bench-press',
   'dumbbell-incline-bench-press',
+  'incline-bench-press',
   'cable-crossover',
   'butterfly-machine',
 ]);
@@ -355,17 +356,59 @@ const EXA_MORPH = {
     ],
   },
   'incline-bench-press': {
-    bgWeight: () => 0,
+    // Clean flat studio background + low alpha threshold so the dark barbell
+    // plates stay solid and neither frame leaves ghost outlines behind.
+    flatBG: [22, 22, 23],
+    alphaLo: 7,
+    alphaK: 34,
+    // Layered transition: the static body/bench/backdrop stays pixel-locked in
+    // the base plate; only the barbell, plates and arms are animated layers.
+    layered: true,
+    // Switch late (t~0.8): the forward warp travels cleanly most of the way,
+    // and frame 2 only fades in once its backward warp is small (-0.2), so
+    // its field distortion near the chest anchors stays invisible. The
+    // plates coincide exactly at the switch; only the shaft centre is a
+    // few px off for a couple of frames.
+    sharpBlend: [0.75, 0.85],
+    motionDiffLo: 45,
+    motionDiffSpan: 45,
+    fieldLo: 0.11,
+    fieldSpan: 0.05,
+    motionExclude(u, v) {
+      // keep the face rigid (the bar passes just under the chin)
+      const dx = (u - 0.465) / 0.052, dy = (v - 0.280) / 0.044;
+      return dx * dx + dy * dy < 1;
+    },
     landmarks: [
-      { p1: [0.42, 0.30], p2: [0.42, 0.31], r: 0.06 },
-      { p1: [0.14, 0.33], p2: [0.14, 0.28], r: 0.12 },
-      { p1: [0.84, 0.26], p2: [0.84, 0.18], r: 0.12 },
-      { p1: [0.34, 0.32], p2: [0.32, 0.27], r: 0.08 },
-      { p1: [0.62, 0.28], p2: [0.62, 0.22], r: 0.08 },
-      { p1: [0.32, 0.40], p2: [0.30, 0.34], r: 0.08 },
-      { p1: [0.64, 0.36], p2: [0.64, 0.29], r: 0.08 },
-      { p1: [0.58, 0.50], p2: [0.58, 0.50], r: 0.07 },
-      { p1: [0.62, 0.68], p2: [0.62, 0.68], r: 0.06 },
+      // Static anchors: head, chest, torso, hips. Keep their radii tight so
+      // they don't drag the frame-2 barbell (which passes just above the
+      // chest) toward zero displacement in the backward field.
+      { p1: [0.462, 0.272], p2: [0.462, 0.272], r: 0.04 },
+      { p1: [0.45, 0.40], p2: [0.45, 0.40], r: 0.035 },
+      { p1: [0.56, 0.40], p2: [0.56, 0.40], r: 0.035 },
+      { p1: [0.55, 0.50], p2: [0.55, 0.50], r: 0.05 },
+      { p1: [0.62, 0.56], p2: [0.62, 0.56], r: 0.05 },
+      // Barbell + plates translating as a rigid body (top F1 -> chest F2).
+      // Every point sits on the bar axis in both frames and shares the same
+      // ~0.19 drop, so the shaft stays straight while it travels.
+      { p1: [0.060, 0.205], p2: [0.058, 0.392], r: 0.06 },
+      { p1: [0.200, 0.183], p2: [0.208, 0.371], r: 0.10 },
+      { p1: [0.280, 0.173], p2: [0.300, 0.360], r: 0.06 },
+      { p1: [0.330, 0.165], p2: [0.350, 0.347], r: 0.06 },
+      { p1: [0.400, 0.153], p2: [0.415, 0.341], r: 0.06 },
+      { p1: [0.500, 0.135], p2: [0.510, 0.328], r: 0.06 },
+      { p1: [0.560, 0.125], p2: [0.585, 0.316], r: 0.06 },
+      { p1: [0.615, 0.115], p2: [0.658, 0.305], r: 0.06 },
+      { p1: [0.742, 0.096], p2: [0.835, 0.293], r: 0.10 },
+      { p1: [0.895, 0.068], p2: [0.912, 0.270], r: 0.06 },
+      // Elbows + arm midpoints bending from overhead to chest level;
+      // shoulders stay almost in place (they belong to the static torso).
+      { p1: [0.355, 0.315], p2: [0.360, 0.375], r: 0.05 },
+      { p1: [0.333, 0.267], p2: [0.306, 0.475], r: 0.07 },
+      { p1: [0.329, 0.215], p2: [0.325, 0.405], r: 0.05 },
+      { p1: [0.600, 0.300], p2: [0.620, 0.360], r: 0.05 },
+      { p1: [0.633, 0.240], p2: [0.700, 0.433], r: 0.07 },
+      { p1: [0.622, 0.180], p2: [0.679, 0.370], r: 0.05 },
     ],
   },
   'leg-press': {
@@ -875,7 +918,7 @@ const ExerciseAnimation = {
     return true;
   }
 
-  function buildField(uvArr, landmarks, isForward) {
+  function buildField(uvArr, landmarks, isForward, motionMask) {
     const n = uvArr.length / 2;
     const disp = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) {
@@ -889,12 +932,21 @@ const ExerciseAnimation = {
         dxSum += w * (lm.p2[0] - lm.p1[0]);
         dySum += w * (lm.p2[1] - lm.p1[1]);
       }
-      disp[i * 2] = dxSum / wSum;
-      disp[i * 2 + 1] = dySum / wSum;
+      // Optional motion mask keeps static body pixels locked in place while
+      // only the parts that actually change between frames get displaced.
+      let m = 1;
+      if (motionMask) {
+        const mx = Math.min(W - 1, Math.max(0, Math.round(u * (W - 1))));
+        const my = Math.min(H - 1, Math.max(0, Math.round(v * (H - 1))));
+        m = motionMask[my * W + mx];
+      }
+      disp[i * 2] = (dxSum / wSum) * m;
+      disp[i * 2 + 1] = (dySum / wSum) * m;
     }
     const b = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, disp, gl.STATIC_DRAW);
+    b._raw = disp;
     return b;
   }
 
@@ -960,7 +1012,9 @@ const ExerciseAnimation = {
           const i = pIdx * 4;
 
           let br, bgc, bb;
-          if (cfg.solidSky && cfg.solidSky(u, v)) {
+          if (cfg.flatBG) {
+            br = cfg.flatBG[0]; bgc = cfg.flatBG[1]; bb = cfg.flatBG[2];
+          } else if (cfg.solidSky && cfg.solidSky(u, v)) {
             br = 24; bgc = 24; bb = 27;
           } else {
             const w2 = cfg.bgWeight(u, v);
@@ -972,8 +1026,10 @@ const ExerciseAnimation = {
 
           const d1 = Math.abs(p1[i] - br) + Math.abs(p1[i + 1] - bgc) + Math.abs(p1[i + 2] - bb);
           const d2 = Math.abs(p2[i] - br) + Math.abs(p2[i + 1] - bgc) + Math.abs(p2[i + 2] - bb);
-          let a1 = Math.max(0, Math.min(255, (d1 - 22) * 5));
-          let a2 = Math.max(0, Math.min(255, (d2 - 22) * 5));
+          const aLo = cfg.alphaLo != null ? cfg.alphaLo : 22;
+          const aK = cfg.alphaK != null ? cfg.alphaK : 5;
+          let a1 = Math.max(0, Math.min(255, (d1 - aLo) * aK));
+          let a2 = Math.max(0, Math.min(255, (d2 - aLo) * aK));
           if (cfg.lockRack && cfg.lockRack(u, v) && d2 < 90) a2 = 0;
           if (cfg.suppressChestNoise && cfg.suppressChestNoise(u, v) && d2 < 58) a2 = 0;
 
@@ -991,11 +1047,120 @@ const ExerciseAnimation = {
         pf2[pIdx * 4 + 3] = smA2[pIdx];
       }
 
+      const dispFwd = buildField(uvBuf._raw, cfg.landmarks, true);
+      const dispBwd = buildField(uvBuf._raw, cfg.landmarks, false);
+
+      // Layered mode (photo pairs): the static body, bench and backdrop are
+      // baked into one opaque plate, while only the parts that actually move
+      // between the frames (bar, plates, arms) become the two animated layers.
+      if (cfg.layered) {
+        const gc = COLS + 1;
+        const fieldMag = (buf, u, v) => {
+          const arr = buf._raw || buf;
+          const fx = Math.min(COLS - 0.001, Math.max(0, u * COLS));
+          const fy = Math.min(ROWS - 0.001, Math.max(0, v * ROWS));
+          const c0 = Math.floor(fx), r0 = Math.floor(fy);
+          const tx = fx - c0, ty = fy - r0;
+          const i00 = (r0 * gc + c0) * 2, i10 = i00 + 2;
+          const i01 = i00 + gc * 2, i11 = i01 + 2;
+          const w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
+          const dx = arr[i00] * w00 + arr[i10] * w10 + arr[i01] * w01 + arr[i11] * w11;
+          const dy = arr[i00 + 1] * w00 + arr[i10 + 1] * w10 + arr[i01 + 1] * w01 + arr[i11 + 1] * w11;
+          return Math.sqrt(dx * dx + dy * dy);
+        };
+        const sgn = (val, lo, hi) => Math.max(0, Math.min(1, (val - lo) / (hi - lo)));
+        const dLo = cfg.motionDiffLo != null ? cfg.motionDiffLo : 14;
+        const dHi = dLo + (cfg.motionDiffSpan != null ? cfg.motionDiffSpan : 18);
+        const fLo = cfg.fieldLo != null ? cfg.fieldLo : 0.02;
+        const fHi = fLo + (cfg.fieldSpan != null ? cfg.fieldSpan : 0.04);
+        const mov1 = new Float32Array(W * H);
+        const mov2 = new Float32Array(W * H);
+        const baseW = new Float32Array(W * H); // 0 -> base pixel from F1, 1 -> from F2
+        for (let y = 0; y < H; y++) {
+          const v = y / H;
+          for (let x = 0; x < W; x++) {
+            const u = x / W;
+            const pIdx = y * W + x, i = pIdx * 4;
+            const diff = (
+              Math.abs(p1[i] - p2[i]) + Math.abs(p1[i + 1] - p2[i + 1]) + Math.abs(p1[i + 2] - p2[i + 2])
+            ) / 3;
+            const sD = sgn(diff, dLo, dHi);
+            // Soft subject mattes: 1 where the frame has a visible (non-bg) pixel.
+            const sA1 = sgn(rawA1[pIdx], 40, 150);
+            const sA2 = sgn(rawA2[pIdx], 40, 150);
+            // Ownership per frame: the frame has a subject pixel here AND it
+            // either differs from the other frame or the other frame is empty.
+            let own1 = sA1 * Math.max(sD, 1 - sA2);
+            let own2 = sA2 * Math.max(sD, 1 - sA1);
+            if (cfg.motionExclude) {
+              if (cfg.motionExclude(u, v, 1)) own1 = 0;
+              if (cfg.motionExclude(u, v, 2)) own2 = 0;
+            }
+            const f1 = sgn(fieldMag(dispFwd, u, v), fLo, fHi);
+            const f2 = sgn(fieldMag(dispBwd, u, v), fLo, fHi);
+            mov1[pIdx] = own1 * f1;
+            mov2[pIdx] = own2 * f2;
+            // Base plate: where only frame 1 has moving content, take the clean
+            // pixel from frame 2 (and vice versa).
+            baseW[pIdx] = own1 * (1 - own2);
+          }
+        }
+        for (let pass = 0; pass < 2; pass++) {
+          const s1 = mov1.slice(), s2 = mov2.slice(), sB = baseW.slice();
+          for (let y = 1; y < H - 1; y++) {
+            for (let x = 1; x < W - 1; x++) {
+              const i = y * W + x;
+              mov1[i] = (
+                s1[i - W - 1] + s1[i - W] + s1[i - W + 1] +
+                s1[i - 1] + s1[i] * 2 + s1[i + 1] +
+                s1[i + W - 1] + s1[i + W] + s1[i + W + 1]
+              ) / 10;
+              mov2[i] = (
+                s2[i - W - 1] + s2[i - W] + s2[i - W + 1] +
+                s2[i - 1] + s2[i] * 2 + s2[i + 1] +
+                s2[i + W - 1] + s2[i + W] + s2[i + W + 1]
+              ) / 10;
+              baseW[i] = (
+                sB[i - W - 1] + sB[i - W] + sB[i - W + 1] +
+                sB[i - 1] + sB[i] * 2 + sB[i + 1] +
+                sB[i + W - 1] + sB[i + W] + sB[i + W + 1]
+              ) / 10;
+            }
+          }
+        }
+        const flat = cfg.flatBG || [22, 22, 23];
+        for (let pIdx = 0; pIdx < W * H; pIdx++) {
+          const i = pIdx * 4;
+          const bw = baseW[pIdx];
+          // Effective colour per source: pixels close to the flat backdrop
+          // colour collapse to it fully, so each photo's vignette gradient
+          // can't leak into the base plate as a visible patch. Subject
+          // pixels (even dark ones far enough from the backdrop) keep their
+          // real colour via a soft ramp.
+          const d1f = Math.abs(p1[i] - flat[0]) + Math.abs(p1[i + 1] - flat[1]) + Math.abs(p1[i + 2] - flat[2]);
+          const d2f = Math.abs(p2[i] - flat[0]) + Math.abs(p2[i + 1] - flat[1]) + Math.abs(p2[i + 2] - flat[2]);
+          const s1 = sgn(d1f, 28, 75);
+          const s2 = sgn(d2f, 28, 75);
+          const c1r = p1[i] * s1 + flat[0] * (1 - s1);
+          const c1g = p1[i + 1] * s1 + flat[1] * (1 - s1);
+          const c1b = p1[i + 2] * s1 + flat[2] * (1 - s1);
+          const c2r = p2[i] * s2 + flat[0] * (1 - s2);
+          const c2g = p2[i + 1] * s2 + flat[1] * (1 - s2);
+          const c2b = p2[i + 2] * s2 + flat[2] * (1 - s2);
+          pb[i] = c1r * (1 - bw) + c2r * bw;
+          pb[i + 1] = c1g * (1 - bw) + c2g * bw;
+          pb[i + 2] = c1b * (1 - bw) + c2b * bw;
+          pb[i + 3] = 255;
+          pf1[i + 3] = Math.round(smA1[pIdx] * Math.min(1, mov1[pIdx] * 1.6));
+          pf2[i + 3] = Math.round(smA2[pIdx] * Math.min(1, mov2[pIdx] * 1.6));
+        }
+      }
+
       entry.texBG = makeTex(bg);
       entry.texFG1 = makeTex(fg1);
       entry.texFG2 = makeTex(fg2);
-      entry.dispFwd = buildField(uvBuf._raw, cfg.landmarks, true);
-      entry.dispBwd = buildField(uvBuf._raw, cfg.landmarks, false);
+      entry.dispFwd = dispFwd;
+      entry.dispBwd = dispBwd;
       entry.ready = true;
       ensureLoop();
     };
@@ -1022,6 +1187,52 @@ const ExerciseAnimation = {
     gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
   }
 
+  // Draw one scene at morph progress t (0..1) into the shared WebGL canvas.
+  function renderPose(key, t) {
+    const sc = loadScene(key);
+    if (!sc || !sc.ready) return false;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    const mcfg = EXA_MORPH[key];
+    let w1 = 1.0 - t, w2 = t;
+    let s1 = t, s2 = -(1.0 - t);
+    if (mcfg && mcfg.dissolveOnly) {
+      // Plain cross-dissolve without geometric warping (photo scenes).
+      s1 = 0; s2 = 0;
+    }
+    if (mcfg && mcfg.sharpBlend) {
+      // Quick appearance switch at mid-travel so two photo frames don't
+      // stay semi-transparent (double-exposed) for the whole move.
+      const a = mcfg.sharpBlend[0], b = mcfg.sharpBlend[1];
+      const p = Math.max(0, Math.min(1, (t - a) / (b - a)));
+      w2 = p * p * (3 - 2 * p);
+      w1 = 1.0 - w2;
+    }
+    drawMesh(sc.texFG1, uvBuf, sc.dispFwd, idxBuf, idxLen, s1, w1, 1, 0.0);
+    drawMesh(sc.texFG2, uvBuf, sc.dispBwd, idxBuf, idxLen, s2, w2, 1, 0.0);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.BLEND);
+    drawMesh(sc.texBG, quadUV, quadZero, quadIdx, 6, 0.0, 1.0, 0, 0.0);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    drawMesh(fboTex, quadUV, quadZero, quadIdx, 6, 0.0, 1.0, 0, 1.0);
+    return true;
+  }
+
+  function blitTo(target) {
+    const ctx = target.getContext('2d');
+    ctx.drawImage(glCanvas, 0, 0, W, H);
+    const plate = target.parentElement;
+    if (plate && plate.dataset.ready !== '1') plate.dataset.ready = '1';
+  }
+
   function tick(now) {
     rafId = 0;
     const active = [];
@@ -1045,33 +1256,11 @@ const ExerciseAnimation = {
     const renderedKeys = new Map();
     for (const target of active) {
       const key = target.closest('.ex-anim').dataset.scene;
-      const sc = loadScene(key);
-      if (!sc || !sc.ready) continue;
-
       if (!renderedKeys.has(key)) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-        gl.viewport(0, 0, W, H);
-        gl.clearColor(0, 0, 0, 0);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.ONE, gl.ONE);
-        drawMesh(sc.texFG1, uvBuf, sc.dispFwd, idxBuf, idxLen, t, 1.0 - t, 1, 0.0);
-        drawMesh(sc.texFG2, uvBuf, sc.dispBwd, idxBuf, idxLen, -(1.0 - t), t, 1, 0.0);
-
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, W, H);
-        gl.disable(gl.BLEND);
-        drawMesh(sc.texBG, quadUV, quadZero, quadIdx, 6, 0.0, 1.0, 0, 0.0);
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        drawMesh(fboTex, quadUV, quadZero, quadIdx, 6, 0.0, 1.0, 0, 1.0);
+        if (!renderPose(key, t)) continue;
         renderedKeys.set(key, true);
       }
-
-      const ctx = target.getContext('2d');
-      ctx.drawImage(glCanvas, 0, 0, W, H);
-      const plate = target.parentElement;
-      if (plate && plate.dataset.ready !== '1') plate.dataset.ready = '1';
+      blitTo(target);
       drewAny = true;
     }
 
