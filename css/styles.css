@@ -4567,8 +4567,11 @@ body.dragging-active * {
 }
 
 .set-row-compact.set-next {
-  background: rgba(52, 199, 89, 0.05);
-  box-shadow: inset 3px 0 0 var(--accent);
+  margin: 4px 6px;
+  padding: 6px 7px;
+  background: rgba(52, 199, 89, 0.06);
+  border: 1.5px solid var(--accent);
+  border-radius: 10px;
 }
 .set-row-compact.set-next .set-num-compact {
   color: var(--accent);
