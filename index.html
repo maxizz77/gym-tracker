@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Спортзал</title>
-  <link rel="stylesheet" href="css/styles.css?v=94">
+  <link rel="stylesheet" href="css/styles.css?v=95">
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -24,8 +24,8 @@
       </button>
     </div>
 
-    <!-- Date + Split (compact one-liner) -->
-    <div class="card split-picker-card mb-12">
+    <!-- Unified compact Date + Split + Days card -->
+    <div class="card train-setup-card">
       <div class="train-header-row">
         <input type="date" class="input input-sm" id="workout-date">
         <div class="split-select-wrap">
@@ -37,21 +37,20 @@
         </div>
         <select class="hidden" id="workout-split-select"></select>
       </div>
-    </div>
-
-    <!-- Split days -->
-    <div class="split-section" id="split-days-section">
-      <div class="split-header">
-        <span class="split-name" id="split-name-label">Обери спліт</span>
-        <button class="btn btn-sm btn-ghost" id="btn-edit-splits">Редагувати спліти</button>
+      <div class="split-section train-setup-days" id="split-days-section">
+        <div class="split-header">
+          <span class="split-name" id="split-name-label">Обери спліт</span>
+          <button class="btn btn-sm btn-ghost" id="btn-edit-splits">Редагувати</button>
+        </div>
+        <div class="split-days" id="split-days"></div>
       </div>
-      <div class="split-days" id="split-days"></div>
     </div>
 
-    <!-- Progress -->
-    <div class="workout-progress" id="workout-progress">
-      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+    <!-- Sticky mini Progress & Elapsed bar -->
+    <div class="workout-progress train-sticky-progress" id="workout-progress">
+      <span class="train-live-dot" aria-hidden="true"></span>
       <div class="workout-elapsed hidden" id="workout-elapsed">0:00</div>
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
       <div class="save-indicator hidden" id="save-indicator"></div>
       <div class="progress-text" id="progress-text">0 з 0</div>
     </div>

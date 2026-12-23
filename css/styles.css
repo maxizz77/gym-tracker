@@ -4489,3 +4489,87 @@ body.dragging-active * {
   font-variant-numeric: tabular-nums;
 }
 .an-det-stat-val.gold { color: var(--warning); }
+
+
+/* === TRAIN TAB v2 (UNIFIED SETUP CARD, STICKY BAR, NEXT SET) === */
+.train-setup-card {
+  padding: 12px;
+  margin-bottom: 10px;
+}
+
+.train-setup-days {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  margin-bottom: 0;
+}
+
+.train-setup-days .split-header {
+  margin-bottom: 8px;
+}
+
+.train-sticky-progress {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 11px;
+  margin-bottom: 12px;
+  gap: 8px;
+  box-shadow: var(--shadow-sm);
+}
+
+.train-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.train-sticky-progress .workout-elapsed,
+.train-sticky-progress .progress-text {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.exercise-entry {
+  position: relative;
+  overflow: hidden;
+}
+
+.ex-card-prog {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--surface-2);
+  pointer-events: none;
+}
+
+.ex-card-prog-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+
+.set-num-compact,
+.stepper-input-compact {
+  font-variant-numeric: tabular-nums;
+}
+
+.set-row-compact.set-next {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-dim);
+}
+.set-row-compact.set-next .set-num-compact {
+  color: var(--accent);
+}
