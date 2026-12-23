@@ -352,7 +352,7 @@ const EXA_MORPH = {
       // rectangle step in the dark background behind the dumbbells.
       const uFade = (u, a, b) => Math.max(0, Math.min(1, (u - a) / 0.04, (b - u) / 0.04));
       if (u > 0.14 && u < 0.40 && v < 0.42) w2 = Math.max(w2, Math.min(1, (0.42 - v) / 0.03) * uFade(u, 0.14, 0.40));
-      if (u > 0.36 && u < 0.58 && v < 0.34) w2 = Math.max(w2, Math.min(1, (0.34 - v) / 0.03) * uFade(u, 0.36, 0.58));
+      if (u > 0.36 && u < 0.58 && v < 0.40) w2 = Math.max(w2, Math.min(1, (0.40 - v) / 0.03) * uFade(u, 0.36, 0.58));
       return w2;
     },
     solidSky: (u, v) => (v < 0.22),
@@ -1187,6 +1187,22 @@ const ExerciseAnimation = {
         }
         for (let pIdx = 0; pIdx < W * H; pIdx++) {
           const i = pIdx * 4;
+          // Even out the backdrop: where neither frame has moving content
+          // and both pixels are dark neutral studio background, average the
+          // two frames' backgrounds. The bgWeight rectangle edges would
+          // otherwise leave a visible step (a dark rectangular spot)
+          // between frame 1's and frame 2's slightly different vignettes.
+          if (mov1[pIdx] < 0.05 && mov2[pIdx] < 0.05) {
+            const n1 = Math.max(p1[i], p1[i + 1], p1[i + 2]) < 55 &&
+              Math.max(p1[i], p1[i + 1], p1[i + 2]) - Math.min(p1[i], p1[i + 1], p1[i + 2]) < 12;
+            const n2 = Math.max(p2[i], p2[i + 1], p2[i + 2]) < 55 &&
+              Math.max(p2[i], p2[i + 1], p2[i + 2]) - Math.min(p2[i], p2[i + 1], p2[i + 2]) < 12;
+            if (n1 && n2) {
+              pb[i] = (p1[i] + p2[i]) / 2;
+              pb[i + 1] = (p1[i + 1] + p2[i + 1]) / 2;
+              pb[i + 2] = (p1[i + 2] + p2[i + 2]) / 2;
+            }
+          }
           // Gentle erosion of the mask fringe (see feather note above).
           const g1 = Math.max(0, Math.min(1, (mov1[pIdx] - 0.18) / 0.45));
           const g2 = Math.max(0, Math.min(1, (mov2[pIdx] - 0.18) / 0.45));
