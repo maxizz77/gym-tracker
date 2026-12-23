@@ -342,38 +342,37 @@ const EXA_MORPH = {
     ],
   },
   'bench-press-dumbbell': {
-    // Layered GIF-style morph: static body/bench stay locked in the base
-    // plate; only dumbbells and arms travel, along one shared path.
-    layered: true,
-    sharpBlend: [0.44, 0.56],
+    // Standard morph like bench-press: continuous travel along the whole
+    // path (no frame-swap dissolves), clean backgrounds split along the
+    // dumbbells' mid-travel line.
     bgWeight(u, v) {
-      let w2 = 0;
-      // Fade at the u-edges too, so the rects can't show as a visible
-      // rectangle step in the dark background behind the dumbbells.
-      const uFade = (u, a, b) => Math.max(0, Math.min(1, (u - a) / 0.04, (b - u) / 0.04));
-      if (u > 0.14 && u < 0.40 && v < 0.42) w2 = Math.max(w2, Math.min(1, (0.42 - v) / 0.03) * uFade(u, 0.14, 0.40));
-      if (u > 0.36 && u < 0.58 && v < 0.40) w2 = Math.max(w2, Math.min(1, (0.40 - v) / 0.03) * uFade(u, 0.36, 0.58));
+      const splitV = 0.482 - 0.316 * u;
+      let w2 = Math.max(0, Math.min(1, (splitV + 0.025 - v) / 0.05));
+      if (u > 0.14 && u < 0.40 && v < 0.50) w2 = Math.max(w2, Math.min(1, (0.50 - v) / 0.035));
+      if (u > 0.36 && u < 0.62 && v < 0.42) w2 = Math.max(w2, Math.min(1, (0.42 - v) / 0.035));
       return w2;
     },
     solidSky: (u, v) => (v < 0.22),
+    suppressChestNoise: (u, v) => (u > 0.40 && u < 0.58 && v > 0.40 && v < 0.52),
     landmarks: [
-      // Static anchors: head, chest, torso, hips
+      // Static anchors: head, chest, torso, hips (wide radii lock the torso
+      // against the arm landmarks' pull in the shared displacement field)
       { p1: [0.400, 0.380], p2: [0.400, 0.380], r: 0.05 },
-      { p1: [0.455, 0.445], p2: [0.455, 0.445], r: 0.06 },
-      { p1: [0.560, 0.520], p2: [0.560, 0.520], r: 0.07 },
-      { p1: [0.620, 0.570], p2: [0.620, 0.570], r: 0.06 },
+      { p1: [0.455, 0.445], p2: [0.455, 0.445], r: 0.09 },
+      { p1: [0.560, 0.520], p2: [0.560, 0.520], r: 0.09 },
+      { p1: [0.620, 0.570], p2: [0.620, 0.570], r: 0.08 },
       // Thigh anchors keep the legs locked even though the lowered right
       // elbow sits right above the thigh in frame 2.
       { p1: [0.520, 0.660], p2: [0.520, 0.660], r: 0.07 },
       { p1: [0.720, 0.620], p2: [0.720, 0.620], r: 0.08 },
       // Image-left arm: dumbbell lowered beside the chest
-      { p1: [0.270, 0.220], p2: [0.260, 0.575], r: 0.11 },
-      { p1: [0.290, 0.280], p2: [0.275, 0.535], r: 0.08 },
-      { p1: [0.305, 0.350], p2: [0.280, 0.505], r: 0.06 },
+      { p1: [0.270, 0.220], p2: [0.260, 0.575], r: 0.07 },
+      { p1: [0.290, 0.280], p2: [0.275, 0.535], r: 0.06 },
+      { p1: [0.305, 0.350], p2: [0.280, 0.505], r: 0.05 },
       // Image-right arm: dumbbell lowered to the shoulder
-      { p1: [0.500, 0.205], p2: [0.670, 0.390], r: 0.11 },
-      { p1: [0.505, 0.265], p2: [0.665, 0.445], r: 0.08 },
-      { p1: [0.515, 0.330], p2: [0.655, 0.500], r: 0.06 },
+      { p1: [0.500, 0.205], p2: [0.670, 0.390], r: 0.07 },
+      { p1: [0.505, 0.265], p2: [0.665, 0.445], r: 0.06 },
+      { p1: [0.515, 0.330], p2: [0.655, 0.500], r: 0.05 },
     ],
   },
   'incline-bench-press': {
