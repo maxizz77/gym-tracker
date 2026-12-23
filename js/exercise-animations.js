@@ -17,6 +17,7 @@ const EXA_IMG_BASE = 'assets/exa/';
 // Remaining slugs keep their legacy .png line-art plates until upgraded.
 const EXA_REALISTIC = new Set([
   'bench-press',
+  'bench-press-dumbbell',
   'dumbbell-incline-bench-press',
   'incline-bench-press',
   'cable-crossover',
@@ -341,18 +342,36 @@ const EXA_MORPH = {
     ],
   },
   'bench-press-dumbbell': {
-    bgWeight: () => 0,
+    // Layered GIF-style morph: static body/bench stay locked in the base
+    // plate; only dumbbells and arms travel, along one shared path.
+    layered: true,
+    sharpBlend: [0.47, 0.53],
+    bgWeight(u, v) {
+      let w2 = 0;
+      if (u > 0.14 && u < 0.40 && v < 0.42) w2 = Math.max(w2, Math.min(1, (0.42 - v) / 0.03));
+      if (u > 0.36 && u < 0.62 && v < 0.38) w2 = Math.max(w2, Math.min(1, (0.38 - v) / 0.03));
+      return w2;
+    },
+    solidSky: (u, v) => (v < 0.22),
+    suppressChestNoise: (u, v) => (u > 0.40 && u < 0.62 && v > 0.36 && v < 0.52),
     landmarks: [
-      { p1: [0.42, 0.34], p2: [0.42, 0.34], r: 0.06 },
-      { p1: [0.16, 0.16], p2: [0.13, 0.32], r: 0.10 },
-      { p1: [0.50, 0.15], p2: [0.52, 0.32], r: 0.10 },
-      { p1: [0.26, 0.24], p2: [0.24, 0.37], r: 0.08 },
-      { p1: [0.49, 0.23], p2: [0.48, 0.37], r: 0.08 },
-      { p1: [0.27, 0.42], p2: [0.20, 0.40], r: 0.08 },
-      { p1: [0.51, 0.40], p2: [0.56, 0.40], r: 0.08 },
-      { p1: [0.47, 0.60], p2: [0.47, 0.60], r: 0.07 },
-      { p1: [0.42, 0.72], p2: [0.42, 0.72], r: 0.06 },
-      { p1: [0.55, 0.72], p2: [0.55, 0.72], r: 0.06 },
+      // Static anchors: head, chest, torso, hips
+      { p1: [0.400, 0.380], p2: [0.400, 0.380], r: 0.05 },
+      { p1: [0.455, 0.445], p2: [0.455, 0.445], r: 0.06 },
+      { p1: [0.560, 0.520], p2: [0.560, 0.520], r: 0.07 },
+      { p1: [0.620, 0.570], p2: [0.620, 0.570], r: 0.06 },
+      // Thigh anchors keep the legs locked even though the lowered right
+      // elbow sits right above the thigh in frame 2.
+      { p1: [0.520, 0.660], p2: [0.520, 0.660], r: 0.07 },
+      { p1: [0.720, 0.620], p2: [0.720, 0.620], r: 0.08 },
+      // Image-left arm: dumbbell lowered beside the chest
+      { p1: [0.270, 0.220], p2: [0.260, 0.575], r: 0.11 },
+      { p1: [0.290, 0.280], p2: [0.275, 0.535], r: 0.08 },
+      { p1: [0.305, 0.350], p2: [0.280, 0.505], r: 0.06 },
+      // Image-right arm: dumbbell lowered to the shoulder
+      { p1: [0.500, 0.205], p2: [0.670, 0.390], r: 0.11 },
+      { p1: [0.505, 0.265], p2: [0.665, 0.445], r: 0.08 },
+      { p1: [0.515, 0.330], p2: [0.655, 0.500], r: 0.06 },
     ],
   },
   'incline-bench-press': {
@@ -800,7 +819,7 @@ const ExerciseAnimation = {
   const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reducedMotion) return;
 
-  const W = 360, H = 480, COLS = 72, ROWS = 96;
+  const W = 360, H = 480, COLS = 120, ROWS = 160;
   let gl = null, glCanvas = null, prog = null, loc = null;
   let uvBuf = null, quadUV = null, quadZero = null, quadIdx = null, idxBuf = null, idxLen = 0;
   let fbo = null, fboTex = null;
@@ -821,10 +840,21 @@ const ExerciseAnimation = {
       attribute vec2 aDisp;
       uniform float uScale;
       uniform float uFlipTexY;
+      uniform float uInverse;
       varying vec2 vUV;
       void main() {
+        // Forward mode: displace vertices (classic morph).
+        // Inverse mode: vertices stay put and each fragment samples the
+        // source texture at an offset position — per-pixel backward warp,
+        // which cannot stretch triangles into streaks (used by layered
+        // configs for GIF-like motion).
         vec2 p = aUV + aDisp * uScale;
-        vUV = vec2(aUV.x, uFlipTexY > 0.5 ? 1.0 - aUV.y : aUV.y);
+        vec2 sampleUV = aUV;
+        if (uInverse > 0.5) {
+          p = aUV;
+          sampleUV = aUV - aDisp * uScale;
+        }
+        vUV = vec2(sampleUV.x, uFlipTexY > 0.5 ? 1.0 - sampleUV.y : sampleUV.y);
         gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
       }`;
     const fs = `
@@ -860,6 +890,7 @@ const ExerciseAnimation = {
       aDisp: gl.getAttribLocation(prog, 'aDisp'),
       uScale: gl.getUniformLocation(prog, 'uScale'),
       uFlipTexY: gl.getUniformLocation(prog, 'uFlipTexY'),
+      uInverse: gl.getUniformLocation(prog, 'uInverse'),
       uWeight: gl.getUniformLocation(prog, 'uWeight'),
       uPremulOut: gl.getUniformLocation(prog, 'uPremulOut'),
       uTex: gl.getUniformLocation(prog, 'uTex'),
@@ -905,7 +936,7 @@ const ExerciseAnimation = {
     return true;
   }
 
-  function buildField(uvArr, landmarks, isForward) {
+  function buildField(uvArr, landmarks, isForward, decayK) {
     const n = uvArr.length / 2;
     const disp = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) {
@@ -919,12 +950,14 @@ const ExerciseAnimation = {
         dxSum += w * (lm.p2[0] - lm.p1[0]);
         dySum += w * (lm.p2[1] - lm.p1[1]);
       }
-      disp[i * 2] = dxSum / wSum;
-      disp[i * 2 + 1] = dySum / wSum;
+      const conf = decayK ? wSum / (wSum + decayK) : 1;
+      disp[i * 2] = (dxSum / wSum) * conf;
+      disp[i * 2 + 1] = (dySum / wSum) * conf;
     }
     const b = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, disp, gl.STATIC_DRAW);
+    b._raw = disp;
     return b;
   }
 
@@ -1021,8 +1054,132 @@ const ExerciseAnimation = {
         pf2[pIdx * 4 + 3] = smA2[pIdx];
       }
 
-      const dispFwd = buildField(uvBuf._raw, cfg.landmarks, true);
-      const dispBwd = buildField(uvBuf._raw, cfg.landmarks, false);
+      let dispFwd = buildField(uvBuf._raw, cfg.landmarks, true);
+      let dispBwd = buildField(uvBuf._raw, cfg.landmarks, false);
+
+      // Layered mode: the base plate keeps the standard smooth bgWeight
+      // blend (no subject-shaped patches, so no silhouette ghosts), while
+      // only the parts that move between frames (dumbbells/barbell, arms)
+      // become foreground layers. Their warp fields are built from the
+      // moving landmarks only, so both layers travel the same path and
+      // coincide at mid-transition instead of smearing past each other.
+      if (cfg.layered) {
+        const gc = COLS + 1;
+        const fieldMag = (buf, u, v) => {
+          const arr = buf._raw;
+          const fx = Math.min(COLS - 0.001, Math.max(0, u * COLS));
+          const fy = Math.min(ROWS - 0.001, Math.max(0, v * ROWS));
+          const c0 = Math.floor(fx), r0 = Math.floor(fy);
+          const tx = fx - c0, ty = fy - r0;
+          const i00 = (r0 * gc + c0) * 2, i10 = i00 + 2;
+          const i01 = i00 + gc * 2, i11 = i01 + 2;
+          const w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
+          const dx = arr[i00] * w00 + arr[i10] * w10 + arr[i01] * w01 + arr[i11] * w11;
+          const dy = arr[i00 + 1] * w00 + arr[i10 + 1] * w10 + arr[i01 + 1] * w01 + arr[i11 + 1] * w11;
+          return Math.sqrt(dx * dx + dy * dy);
+        };
+        const sgn = (val, lo, hi) => Math.max(0, Math.min(1, (val - lo) / (hi - lo)));
+        const moving = cfg.landmarks
+          .filter(lm => lm.p1[0] !== lm.p2[0] || lm.p1[1] !== lm.p2[1])
+          // Tighter radii so each segment (dumbbell/hand, forearm, elbow)
+          // travels almost rigidly; neighbouring segment landmarks then
+          // barely pull each other's endpoints.
+          .map(lm => ({ p1: lm.p1, p2: lm.p2, r: lm.r * 0.45 }));
+        const movFwd = buildField(uvBuf._raw, moving, true, 0.08);
+        const movBwd = buildField(uvBuf._raw, moving, false, 0.08);
+        const dLo = cfg.motionDiffLo != null ? cfg.motionDiffLo : 45;
+        const dHi = dLo + (cfg.motionDiffSpan != null ? cfg.motionDiffSpan : 45);
+        const mov1 = new Float32Array(W * H);
+        const mov2 = new Float32Array(W * H);
+        for (let y = 0; y < H; y++) {
+          const v = y / H;
+          for (let x = 0; x < W; x++) {
+            const u = x / W;
+            const pIdx = y * W + x, i = pIdx * 4;
+            const diff = (
+              Math.abs(p1[i] - p2[i]) + Math.abs(p1[i + 1] - p2[i + 1]) + Math.abs(p1[i + 2] - p2[i + 2])
+            ) / 3;
+            const sD = sgn(diff, dLo, dHi);
+            const sA1 = sgn(rawA1[pIdx], 40, 150);
+            const sA2 = sgn(rawA2[pIdx], 40, 150);
+            let own1 = sA1 * Math.max(sD, 1 - sA2);
+            let own2 = sA2 * Math.max(sD, 1 - sA1);
+            if (cfg.motionExclude && cfg.motionExclude(u, v, 1)) own1 = 0;
+            if (cfg.motionExclude && cfg.motionExclude(u, v, 2)) own2 = 0;
+            // Gate by the full field (with static anchors): head/torso/legs
+            // have ~zero full-field displacement, so they stay out of the
+            // moving layers and locked in the base plate.
+            const f1 = sgn(fieldMag(dispFwd, u, v), 0.02, 0.10);
+            const f2 = sgn(fieldMag(dispBwd, u, v), 0.02, 0.10);
+            mov1[pIdx] = own1 * f1;
+            mov2[pIdx] = own2 * f2;
+          }
+        }
+        for (let pass = 0; pass < 2; pass++) {
+          const s1 = mov1.slice(), s2 = mov2.slice();
+          for (let y = 1; y < H - 1; y++) {
+            for (let x = 1; x < W - 1; x++) {
+              const i = y * W + x;
+              mov1[i] = (
+                s1[i - W - 1] + s1[i - W] + s1[i - W + 1] +
+                s1[i - 1] + s1[i] * 2 + s1[i + 1] +
+                s1[i + W - 1] + s1[i + W] + s1[i + W + 1]
+              ) / 10;
+              mov2[i] = (
+                s2[i - W - 1] + s2[i - W] + s2[i - W + 1] +
+                s2[i - 1] + s2[i] * 2 + s2[i + 1] +
+                s2[i + W - 1] + s2[i + W] + s2[i + W + 1]
+              ) / 10;
+            }
+          }
+        }
+        // Wide feather on the moving mask (downscale-upscale blur): the
+        // alpha transition must be as wide as the warp field's transition
+        // zone, otherwise stretched mesh triangles sample background
+        // texels at partial alpha and leave dark streaks over the torso.
+        {
+          const feather = arr => {
+            const srcC = document.createElement('canvas');
+            srcC.width = W; srcC.height = H;
+            const sctx = srcC.getContext('2d');
+            const id = sctx.createImageData(W, H);
+            for (let p = 0; p < W * H; p++) {
+              const val = Math.round(Math.max(0, Math.min(1, arr[p])) * 255);
+              id.data[p * 4] = val; id.data[p * 4 + 1] = val; id.data[p * 4 + 2] = val; id.data[p * 4 + 3] = 255;
+            }
+            sctx.putImageData(id, 0, 0);
+            const small = document.createElement('canvas');
+            small.width = 72; small.height = 96;
+            const mctx = small.getContext('2d');
+            mctx.drawImage(srcC, 0, 0, 72, 96);
+            const big = document.createElement('canvas');
+            big.width = W; big.height = H;
+            const bctx = big.getContext('2d');
+            bctx.imageSmoothingEnabled = true;
+            bctx.drawImage(small, 0, 0, W, H);
+            const out = bctx.getImageData(0, 0, W, H).data;
+            const res = new Float32Array(W * H);
+            for (let p = 0; p < W * H; p++) res[p] = out[p * 4] / 255;
+            return res;
+          };
+          const fm1 = feather(mov1), fm2 = feather(mov2);
+          const blendBack = (dst, blurred) => {
+            for (let p = 0; p < W * H; p++) dst[p] = Math.max(dst[p], blurred[p]);
+          };
+          blendBack(mov1, fm1);
+          blendBack(mov2, fm2);
+        }
+        for (let pIdx = 0; pIdx < W * H; pIdx++) {
+          const i = pIdx * 4;
+          // Gentle erosion of the mask fringe (see feather note above).
+          const g1 = Math.max(0, Math.min(1, (mov1[pIdx] - 0.18) / 0.45));
+          const g2 = Math.max(0, Math.min(1, (mov2[pIdx] - 0.18) / 0.45));
+          pf1[i + 3] = Math.round(smA1[pIdx] * g1);
+          pf2[i + 3] = Math.round(smA2[pIdx] * g2);
+        }
+        dispFwd = movFwd;
+        dispBwd = movBwd;
+      }
 
 
       entry.texBG = makeTex(bg);
@@ -1040,7 +1197,7 @@ const ExerciseAnimation = {
     return entry;
   }
 
-  function drawMesh(tex, uBuf, dBuf, iBuf, count, scale, weight, premulOut, flipY) {
+  function drawMesh(tex, uBuf, dBuf, iBuf, count, scale, weight, premulOut, flipY, inverse) {
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.bindBuffer(gl.ARRAY_BUFFER, uBuf);
     gl.vertexAttribPointer(loc.aUV, 2, gl.FLOAT, false, 0, 0);
@@ -1051,6 +1208,7 @@ const ExerciseAnimation = {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iBuf);
     gl.uniform1f(loc.uScale, scale);
     gl.uniform1f(loc.uFlipTexY, flipY);
+    gl.uniform1f(loc.uInverse, inverse ? 1.0 : 0.0);
     gl.uniform1f(loc.uWeight, weight);
     gl.uniform1i(loc.uPremulOut, premulOut);
     gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
@@ -1067,9 +1225,27 @@ const ExerciseAnimation = {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
-    const w1 = 1.0 - t, w2 = t;
-    drawMesh(sc.texFG1, uvBuf, sc.dispFwd, idxBuf, idxLen, t, w1, 1, 0.0);
-    drawMesh(sc.texFG2, uvBuf, sc.dispBwd, idxBuf, idxLen, -(1.0 - t), w2, 1, 0.0);
+    let w1 = 1.0 - t, w2 = t;
+    const mcfg = EXA_MORPH[key];
+    if (mcfg && mcfg.sharpBlend) {
+      // Quick appearance switch near mid-travel: the two layers coincide
+      // there, so the swap reads as continuous motion rather than a
+      // long double-exposed dissolve.
+      const a = mcfg.sharpBlend[0], b = mcfg.sharpBlend[1];
+      const p = Math.max(0, Math.min(1, (t - a) / (b - a)));
+      w2 = p * p * (3 - 2 * p);
+      w1 = 1.0 - w2;
+    }
+    if (mcfg && mcfg.layered) {
+      // Forward warp with the moving-only fields (stored in the disp slots
+      // by loadScene): the static base stays locked while the moving
+      // parts travel between the two poses.
+      drawMesh(sc.texFG1, uvBuf, sc.dispFwd, idxBuf, idxLen, t, w1, 1, 0.0);
+      drawMesh(sc.texFG2, uvBuf, sc.dispBwd, idxBuf, idxLen, -(1.0 - t), w2, 1, 0.0);
+    } else {
+      drawMesh(sc.texFG1, uvBuf, sc.dispFwd, idxBuf, idxLen, t, w1, 1, 0.0);
+      drawMesh(sc.texFG2, uvBuf, sc.dispBwd, idxBuf, idxLen, -(1.0 - t), w2, 1, 0.0);
+    }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, W, H);
