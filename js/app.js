@@ -1050,6 +1050,7 @@ const App = {
         <div class="coach-reason">${hint.reason}</div>
         <div class="coach-actions">
           <button type="button" class="btn btn-primary btn-sm" onclick="event.stopPropagation(); App.applyCoachHint(${exIndex})">Застосувати</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); App.applyCoachHintToAll(${exIndex})">До всіх</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); App.dismissCoachHint(${exIndex})">Відхилити</button>
         </div>
       </div>`;
@@ -1136,6 +1137,31 @@ const App = {
     this.renderSets(ex, exIndex);
     this.saveUserEdit();
     const row = this.setRowElement(ex, setIdx);
+    const input = row && row.querySelectorAll('.stepper-input-compact')[0];
+    if (input) input.focus();
+  },
+
+  // Apply the hinted weight/reps to every not-yet-performed working set at
+  // once (warm-ups and already-done sets keep their values, so if the new
+  // weight doesn't go, the remaining sets can be dialed back individually).
+  applyCoachHintToAll(exIndex) {
+    const ex = this.currentWorkout && this.currentWorkout.exercises[exIndex];
+    const hint = this._coachHints && this._coachHints[exIndex];
+    if (!ex || !hint || !Array.isArray(ex.sets)) return;
+    let firstIdx = -1;
+    ex.sets.forEach((set, idx) => {
+      if (!set || set.warmup || this.isSetDone(set)) return;
+      set.weight = hint.weightKg;
+      set.reps = String(hint.repsHigh);
+      set._edited = true;
+      if (firstIdx < 0) firstIdx = idx;
+    });
+    if (firstIdx < 0) return;
+    this.stampWorkoutStart();
+    this.dismissCoachHint(exIndex);
+    this.renderSets(ex, exIndex);
+    this.saveUserEdit();
+    const row = this.setRowElement(ex, firstIdx);
     const input = row && row.querySelectorAll('.stepper-input-compact')[0];
     if (input) input.focus();
   },
