@@ -4567,9 +4567,13 @@ body.dragging-active * {
 }
 
 .set-row-compact.set-next {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent-dim);
+  background: rgba(52, 199, 89, 0.05);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 .set-row-compact.set-next .set-num-compact {
   color: var(--accent);
+  font-weight: 800;
+}
+.set-row-compact.set-next .stepper-compact {
+  border-color: rgba(52, 199, 89, 0.35);
 }
