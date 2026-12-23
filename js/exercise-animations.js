@@ -365,6 +365,12 @@ const EXA_MORPH = {
       // elbow sits right above the thigh in frame 2.
       { p1: [0.520, 0.660], p2: [0.520, 0.660], r: 0.07 },
       { p1: [0.720, 0.620], p2: [0.720, 0.620], r: 0.08 },
+      // Dumbbell plates travel rigidly with the hands — one anchor per
+      // plate keeps the whole dumbbell on a single path in both frames.
+      { p1: [0.195, 0.215], p2: [0.205, 0.585], r: 0.07 },
+      { p1: [0.330, 0.230], p2: [0.320, 0.590], r: 0.07 },
+      { p1: [0.425, 0.200], p2: [0.620, 0.400], r: 0.07 },
+      { p1: [0.545, 0.195], p2: [0.720, 0.410], r: 0.07 },
       // Image-left arm: dumbbell lowered beside the chest
       { p1: [0.270, 0.220], p2: [0.260, 0.575], r: 0.07 },
       { p1: [0.290, 0.280], p2: [0.275, 0.535], r: 0.06 },
@@ -937,7 +943,7 @@ const ExerciseAnimation = {
     return true;
   }
 
-  function buildField(uvArr, landmarks, isForward, decayK) {
+  function buildField(uvArr, landmarks, isForward, decayK, power) {
     const n = uvArr.length / 2;
     const disp = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) {
@@ -946,7 +952,16 @@ const ExerciseAnimation = {
       for (const lm of landmarks) {
         const ref = isForward ? lm.p1 : lm.p2;
         const du = u - ref[0], dv = v - ref[1];
-        const w = Math.exp(-(du * du + dv * dv) / (2 * lm.r * lm.r));
+        let w;
+        if (power) {
+          // Inverse-distance weighting: at a landmark the field equals its
+          // delta almost exactly, so both morph layers travel the same
+          // path and coincide at mid-transition (no doubled equipment).
+          const d2 = du * du + dv * dv;
+          w = 1 / Math.pow(d2 + 1e-9, power);
+        } else {
+          w = Math.exp(-(du * du + dv * dv) / (2 * lm.r * lm.r));
+        }
         wSum += w;
         dxSum += w * (lm.p2[0] - lm.p1[0]);
         dySum += w * (lm.p2[1] - lm.p1[1]);
@@ -1055,8 +1070,8 @@ const ExerciseAnimation = {
         pf2[pIdx * 4 + 3] = smA2[pIdx];
       }
 
-      let dispFwd = buildField(uvBuf._raw, cfg.landmarks, true);
-      let dispBwd = buildField(uvBuf._raw, cfg.landmarks, false);
+      let dispFwd = buildField(uvBuf._raw, cfg.landmarks, true, 0, cfg.fieldPower);
+      let dispBwd = buildField(uvBuf._raw, cfg.landmarks, false, 0, cfg.fieldPower);
 
       // Layered mode: the base plate keeps the standard smooth bgWeight
       // blend (no subject-shaped patches, so no silhouette ghosts), while
