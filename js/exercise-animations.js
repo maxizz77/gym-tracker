@@ -342,43 +342,35 @@ const EXA_MORPH = {
     ],
   },
   'bench-press-dumbbell': {
-    // Standard morph like bench-press: continuous travel along the whole
-    // path (no frame-swap dissolves), clean backgrounds split along the
-    // dumbbells' mid-travel line.
+    // Calibrated 2-layer WebGL morph matching dumbbell-incline-bench-press /
+    // bench-press: continuous smooth travel, pixel-measured dumbbell/elbow
+    // landmarks, clean dark studio base without layered backward-warp snapping.
     bgWeight(u, v) {
-      const splitV = 0.482 - 0.316 * u;
-      let w2 = Math.max(0, Math.min(1, (splitV + 0.025 - v) / 0.05));
-      if (u > 0.14 && u < 0.40 && v < 0.50) w2 = Math.max(w2, Math.min(1, (0.50 - v) / 0.035));
-      if (u > 0.36 && u < 0.62 && v < 0.42) w2 = Math.max(w2, Math.min(1, (0.42 - v) / 0.035));
+      let w2 = 0;
+      if (u > 0.14 && u < 0.38 && v < 0.39) w2 = Math.max(w2, Math.min(1, (0.39 - v) / 0.04));
+      if (u > 0.37 && u < 0.60 && v < 0.34) w2 = Math.max(w2, Math.min(1, (0.34 - v) / 0.04));
       return w2;
     },
-    solidSky: (u, v) => (v < 0.22),
-    suppressChestNoise: (u, v) => (u > 0.40 && u < 0.58 && v > 0.40 && v < 0.52),
+    solidSky: (u, v) => (v < 0.28),
+    suppressChestNoise: (u, v) => (u > 0.39 && u < 0.59 && v > 0.39 && v < 0.51),
     landmarks: [
-      // Static anchors: head, chest, torso, hips (wide radii lock the torso
-      // against the arm landmarks' pull in the shared displacement field)
-      { p1: [0.400, 0.380], p2: [0.400, 0.380], r: 0.05 },
-      { p1: [0.455, 0.445], p2: [0.455, 0.445], r: 0.09 },
-      { p1: [0.560, 0.520], p2: [0.560, 0.520], r: 0.09 },
-      { p1: [0.620, 0.570], p2: [0.620, 0.570], r: 0.08 },
-      // Thigh anchors keep the legs locked even though the lowered right
-      // elbow sits right above the thigh in frame 2.
-      { p1: [0.520, 0.660], p2: [0.520, 0.660], r: 0.07 },
-      { p1: [0.720, 0.620], p2: [0.720, 0.620], r: 0.08 },
-      // Dumbbell plates travel rigidly with the hands — one anchor per
-      // plate keeps the whole dumbbell on a single path in both frames.
-      { p1: [0.195, 0.215], p2: [0.205, 0.585], r: 0.07 },
-      { p1: [0.330, 0.230], p2: [0.320, 0.590], r: 0.07 },
-      { p1: [0.425, 0.200], p2: [0.620, 0.400], r: 0.07 },
-      { p1: [0.545, 0.195], p2: [0.720, 0.410], r: 0.07 },
-      // Image-left arm: dumbbell lowered beside the chest
-      { p1: [0.270, 0.220], p2: [0.260, 0.575], r: 0.07 },
-      { p1: [0.290, 0.280], p2: [0.275, 0.535], r: 0.06 },
-      { p1: [0.305, 0.350], p2: [0.280, 0.505], r: 0.05 },
-      // Image-right arm: dumbbell lowered to the shoulder
-      { p1: [0.500, 0.205], p2: [0.670, 0.390], r: 0.07 },
-      { p1: [0.505, 0.265], p2: [0.665, 0.445], r: 0.06 },
-      { p1: [0.515, 0.330], p2: [0.655, 0.500], r: 0.05 },
+      // Static anchors: head, chest, torso, hips, thighs stay 100% locked
+      { p1: [0.375, 0.385], p2: [0.375, 0.385], r: 0.055 },
+      { p1: [0.455, 0.445], p2: [0.455, 0.445], r: 0.075 },
+      { p1: [0.555, 0.515], p2: [0.555, 0.515], r: 0.08 },
+      { p1: [0.625, 0.565], p2: [0.625, 0.565], r: 0.08 },
+      { p1: [0.540, 0.660], p2: [0.540, 0.660], r: 0.07 },
+      { p1: [0.730, 0.620], p2: [0.730, 0.620], r: 0.08 },
+      // Image-left dumbbell + arm (top F1 -> chest-level bottom F2)
+      { p1: [0.205, 0.235], p2: [0.165, 0.445], r: 0.09 },
+      { p1: [0.263, 0.250], p2: [0.242, 0.441], r: 0.09 },
+      { p1: [0.320, 0.220], p2: [0.295, 0.430], r: 0.08 },
+      { p1: [0.295, 0.383], p2: [0.295, 0.530], r: 0.07 },
+      // Image-right dumbbell + arm (top F1 -> shoulder-level bottom F2)
+      { p1: [0.430, 0.195], p2: [0.595, 0.360], r: 0.08 },
+      { p1: [0.499, 0.223], p2: [0.672, 0.380], r: 0.09 },
+      { p1: [0.540, 0.185], p2: [0.715, 0.350], r: 0.09 },
+      { p1: [0.505, 0.342], p2: [0.651, 0.449], r: 0.07 },
     ],
   },
   'incline-bench-press': {
@@ -1095,14 +1087,16 @@ const ExerciseAnimation = {
           return Math.sqrt(dx * dx + dy * dy);
         };
         const sgn = (val, lo, hi) => Math.max(0, Math.min(1, (val - lo) / (hi - lo)));
-        const moving = cfg.landmarks
-          .filter(lm => lm.p1[0] !== lm.p2[0] || lm.p1[1] !== lm.p2[1])
-          // Tighter radii so each segment (dumbbell/hand, forearm, elbow)
-          // travels almost rigidly; neighbouring segment landmarks then
-          // barely pull each other's endpoints.
-          .map(lm => ({ p1: lm.p1, p2: lm.p2, r: lm.r * 0.45 }));
-        const movFwd = buildField(uvBuf._raw, moving, true, 0.08);
-        const movBwd = buildField(uvBuf._raw, moving, false, 0.08);
+        // Midpoint-referenced field for the backward warp, built from ALL
+        // landmarks (statics included, so head/torso/legs stay at zero
+        // displacement): frame 1 is sampled at dest - D*t and frame 2 at
+        // dest + D*(1-t), meeting at the shared mid position.
+        const midLandmarks = cfg.landmarks.map(lm => {
+          const mx = (lm.p1[0] + lm.p2[0]) / 2;
+          const my = (lm.p1[1] + lm.p2[1]) / 2;
+          return { p1: [mx, my], p2: [mx + (lm.p2[0] - lm.p1[0]), my + (lm.p2[1] - lm.p1[1])], r: lm.r };
+        });
+        const midField = buildField(uvBuf._raw, midLandmarks, true, 0.08);
         const dLo = cfg.motionDiffLo != null ? cfg.motionDiffLo : 45;
         const dHi = dLo + (cfg.motionDiffSpan != null ? cfg.motionDiffSpan : 45);
         const mov1 = new Float32Array(W * H);
@@ -1223,8 +1217,8 @@ const ExerciseAnimation = {
           pf1[i + 3] = Math.round(smL1[pIdx] * g1);
           pf2[i + 3] = Math.round(smL2[pIdx] * g2);
         }
-        dispFwd = movFwd;
-        dispBwd = movBwd;
+        dispFwd = midField;
+        dispBwd = midField;
       }
 
 
@@ -1255,6 +1249,7 @@ const ExerciseAnimation = {
     gl.uniform1f(loc.uScale, scale);
     gl.uniform1f(loc.uFlipTexY, flipY);
     gl.uniform1f(loc.uInverse, inverse ? 1.0 : 0.0);
+    window.__exaLastInverse = Math.max(window.__exaLastInverse || 0, inverse ? 1 : 0);
     gl.uniform1f(loc.uWeight, weight);
     gl.uniform1i(loc.uPremulOut, premulOut);
     gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
@@ -1283,12 +1278,12 @@ const ExerciseAnimation = {
       w1 = 1.0 - w2;
     }
     if (mcfg && mcfg.layered) {
-      // No geometric warp at all: the static base (torso/head/bench/legs)
-      // stays pixel-locked for the whole cycle, and only the moving parts
-      // (dumbbells, hands, forearms) cross-dissolve between the two poses
-      // via the sharpBlend weights computed above.
-      drawMesh(sc.texFG1, uvBuf, sc.dispFwd, idxBuf, idxLen, 0.0, w1, 1, 0.0);
-      drawMesh(sc.texFG2, uvBuf, sc.dispBwd, idxBuf, idxLen, 0.0, w2, 1, 0.0);
+      // Backward warp through the midpoint field (stored in both disp
+      // slots): each layer samples its source texture at an offset, so
+      // the moving parts travel without triangle-stretch streaks and
+      // the two poses coincide at mid-transition.
+      drawMesh(sc.texFG1, uvBuf, sc.dispBwd, idxBuf, idxLen, t, w1, 1, 0.0, true);
+      drawMesh(sc.texFG2, uvBuf, sc.dispFwd, idxBuf, idxLen, -(1.0 - t), w2, 1, 0.0, true);
     } else {
       drawMesh(sc.texFG1, uvBuf, sc.dispFwd, idxBuf, idxLen, t, w1, 1, 0.0);
       drawMesh(sc.texFG2, uvBuf, sc.dispBwd, idxBuf, idxLen, -(1.0 - t), w2, 1, 0.0);
@@ -1346,6 +1341,14 @@ const ExerciseAnimation = {
       rafId = requestAnimationFrame(tick);
     }
   }
+
+  // Deterministic single-frame render for visual checks (temporary test hook).
+  window.__exaDebugRender = function (key, t) {
+    if (!initGL()) return false;
+    if (!renderPose(key, t)) return false;
+    document.querySelectorAll(`.ex-anim[data-scene="${key}"] .exa-canvas`).forEach(blitTo);
+    return true;
+  };
 
   function ensureLoop() {
     if (!rafId && visibleTargets.size > 0) rafId = requestAnimationFrame(tick);
