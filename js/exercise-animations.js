@@ -345,15 +345,17 @@ const EXA_MORPH = {
     // Layered GIF-style morph: static body/bench stay locked in the base
     // plate; only dumbbells and arms travel, along one shared path.
     layered: true,
-    sharpBlend: [0.47, 0.53],
+    sharpBlend: [0.44, 0.56],
     bgWeight(u, v) {
       let w2 = 0;
-      if (u > 0.14 && u < 0.40 && v < 0.42) w2 = Math.max(w2, Math.min(1, (0.42 - v) / 0.03));
-      if (u > 0.36 && u < 0.62 && v < 0.38) w2 = Math.max(w2, Math.min(1, (0.38 - v) / 0.03));
+      // Fade at the u-edges too, so the rects can't show as a visible
+      // rectangle step in the dark background behind the dumbbells.
+      const uFade = (u, a, b) => Math.max(0, Math.min(1, (u - a) / 0.04, (b - u) / 0.04));
+      if (u > 0.14 && u < 0.40 && v < 0.42) w2 = Math.max(w2, Math.min(1, (0.42 - v) / 0.03) * uFade(u, 0.14, 0.40));
+      if (u > 0.36 && u < 0.58 && v < 0.34) w2 = Math.max(w2, Math.min(1, (0.34 - v) / 0.03) * uFade(u, 0.36, 0.58));
       return w2;
     },
     solidSky: (u, v) => (v < 0.22),
-    suppressChestNoise: (u, v) => (u > 0.40 && u < 0.62 && v > 0.36 && v < 0.52),
     landmarks: [
       // Static anchors: head, chest, torso, hips
       { p1: [0.400, 0.380], p2: [0.400, 0.380], r: 0.05 },
@@ -1091,6 +1093,20 @@ const ExerciseAnimation = {
         const dHi = dLo + (cfg.motionDiffSpan != null ? cfg.motionDiffSpan : 45);
         const mov1 = new Float32Array(W * H);
         const mov2 = new Float32Array(W * H);
+        // Layered alpha: dark-on-dark objects (dumbbell faces vs studio
+        // background) need a lower contrast threshold than the standard
+        // (22,5) matte, otherwise their faces drop out of the FG layers.
+        const rawL1 = new Uint8ClampedArray(W * H);
+        const rawL2 = new Uint8ClampedArray(W * H);
+        for (let pIdx = 0; pIdx < W * H; pIdx++) {
+          const i = pIdx * 4;
+          const dd1 = Math.abs(p1[i] - pb[i]) + Math.abs(p1[i + 1] - pb[i + 1]) + Math.abs(p1[i + 2] - pb[i + 2]);
+          const dd2 = Math.abs(p2[i] - pb[i]) + Math.abs(p2[i + 1] - pb[i + 1]) + Math.abs(p2[i + 2] - pb[i + 2]);
+          rawL1[pIdx] = Math.max(0, Math.min(255, (dd1 - 7) * 15));
+          rawL2[pIdx] = Math.max(0, Math.min(255, (dd2 - 7) * 15));
+        }
+        const smL1 = blurAlpha(rawL1, W, H);
+        const smL2 = blurAlpha(rawL2, W, H);
         for (let y = 0; y < H; y++) {
           const v = y / H;
           for (let x = 0; x < W; x++) {
@@ -1100,8 +1116,8 @@ const ExerciseAnimation = {
               Math.abs(p1[i] - p2[i]) + Math.abs(p1[i + 1] - p2[i + 1]) + Math.abs(p1[i + 2] - p2[i + 2])
             ) / 3;
             const sD = sgn(diff, dLo, dHi);
-            const sA1 = sgn(rawA1[pIdx], 40, 150);
-            const sA2 = sgn(rawA2[pIdx], 40, 150);
+            const sA1 = sgn(rawL1[pIdx], 40, 150);
+            const sA2 = sgn(rawL2[pIdx], 40, 150);
             let own1 = sA1 * Math.max(sD, 1 - sA2);
             let own2 = sA2 * Math.max(sD, 1 - sA1);
             if (cfg.motionExclude && cfg.motionExclude(u, v, 1)) own1 = 0;
@@ -1174,8 +1190,8 @@ const ExerciseAnimation = {
           // Gentle erosion of the mask fringe (see feather note above).
           const g1 = Math.max(0, Math.min(1, (mov1[pIdx] - 0.18) / 0.45));
           const g2 = Math.max(0, Math.min(1, (mov2[pIdx] - 0.18) / 0.45));
-          pf1[i + 3] = Math.round(smA1[pIdx] * g1);
-          pf2[i + 3] = Math.round(smA2[pIdx] * g2);
+          pf1[i + 3] = Math.round(smL1[pIdx] * g1);
+          pf2[i + 3] = Math.round(smL2[pIdx] * g2);
         }
         dispFwd = movFwd;
         dispBwd = movBwd;
@@ -1237,11 +1253,12 @@ const ExerciseAnimation = {
       w1 = 1.0 - w2;
     }
     if (mcfg && mcfg.layered) {
-      // Forward warp with the moving-only fields (stored in the disp slots
-      // by loadScene): the static base stays locked while the moving
-      // parts travel between the two poses.
-      drawMesh(sc.texFG1, uvBuf, sc.dispFwd, idxBuf, idxLen, t, w1, 1, 0.0);
-      drawMesh(sc.texFG2, uvBuf, sc.dispBwd, idxBuf, idxLen, -(1.0 - t), w2, 1, 0.0);
+      // No geometric warp at all: the static base (torso/head/bench/legs)
+      // stays pixel-locked for the whole cycle, and only the moving parts
+      // (dumbbells, hands, forearms) cross-dissolve between the two poses
+      // via the sharpBlend weights computed above.
+      drawMesh(sc.texFG1, uvBuf, sc.dispFwd, idxBuf, idxLen, 0.0, w1, 1, 0.0);
+      drawMesh(sc.texFG2, uvBuf, sc.dispBwd, idxBuf, idxLen, 0.0, w2, 1, 0.0);
     } else {
       drawMesh(sc.texFG1, uvBuf, sc.dispFwd, idxBuf, idxLen, t, w1, 1, 0.0);
       drawMesh(sc.texFG2, uvBuf, sc.dispBwd, idxBuf, idxLen, -(1.0 - t), w2, 1, 0.0);
