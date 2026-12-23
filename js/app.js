@@ -1391,10 +1391,25 @@ const App = {
       const btn = row.querySelector('.set-check-btn');
       if (btn) btn.classList.toggle('checked', set.done);
     }
+    this.updateNextSetHighlight(ex);
     if (set.done) this.stampWorkoutStart();
     this.refreshCoachCard(exIndex);
     this.updateProgress();
     this.saveUserEdit();
+  },
+
+  updateNextSetHighlight(ex) {
+    const container = ex && document.getElementById(`sets-${ex.id}`);
+    if (!container) return;
+    const rows = container.querySelectorAll('.set-row-compact');
+    let markedNext = false;
+    (ex.sets || []).forEach((s, idx) => {
+      const r = rows[idx];
+      if (!r) return;
+      const isNext = !markedNext && s && !s.warmup && !this.isSetDone(s);
+      r.classList.toggle('set-next', isNext);
+      if (isNext) markedNext = true;
+    });
   },
 
   applyRirTemplate(exIndex, value) {
