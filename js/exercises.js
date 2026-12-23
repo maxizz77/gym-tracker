@@ -588,6 +588,21 @@ const EXAMPLE_WORKOUTS = [
 function initDefaultExercises(options) {
   const seedExamples = !options || options.seedExamples !== false;
   let exercises = DB.getExercises();
+  // Drop a leftover development test exercise ({id:'xE', name:'XExercise'},
+  // no equipment/difficulty) that leaked into real stored data.
+  if (exercises.some(e => e.id === 'xE' && e.name === 'XExercise')) {
+    exercises = exercises.filter(e => !(e.id === 'xE' && e.name === 'XExercise'));
+    DB.saveExercises(exercises);
+    const allSplits = DB.getSplits();
+    let splitsChanged = false;
+    allSplits.forEach(s => (s.days || []).forEach(d => {
+      if (Array.isArray(d.exerciseIds) && d.exerciseIds.includes('xE')) {
+        d.exerciseIds = d.exerciseIds.filter(id => id !== 'xE');
+        splitsChanged = true;
+      }
+    }));
+    if (splitsChanged) DB.saveSplits(allSplits);
+  }
   if (exercises.length === 0) {
     DB.saveExercises(DEFAULT_EXERCISES);
   } else {
