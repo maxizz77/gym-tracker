@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Спортзал</title>
-  <link rel="stylesheet" href="css/styles.css?v=91">
+  <link rel="stylesheet" href="css/styles.css?v=93">
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -78,59 +78,164 @@
   <div class="page" id="page-progress">
     <div class="page-title">Аналітика</div>
 
-    <div class="section-title">Головні вправи</div>
-    <div class="chart-card">
-      <div id="top-exercises" class="top-exercises-list"></div>
+    <!-- Analytics Sub-tabs -->
+    <div class="an-subtabs" role="tablist">
+      <button type="button" class="an-subtab active" data-an-tab="overview" onclick="App.switchAnalyticsTab('overview')">Огляд</button>
+      <button type="button" class="an-subtab" data-an-tab="charts" onclick="App.switchAnalyticsTab('charts')">Графіки</button>
+      <button type="button" class="an-subtab" data-an-tab="prs" onclick="App.switchAnalyticsTab('prs')">Рекорди</button>
     </div>
 
-    <div class="chart-card">
-      <div class="chart-header">
-        <span class="chart-title">Вправа</span>
+    <!-- Period Switcher -->
+    <div class="an-period-row">
+      <div class="an-period-pills">
+        <button type="button" class="an-period-btn" data-an-period="week" onclick="App.setAnalyticsPeriod('week')">Тиж.</button>
+        <button type="button" class="an-period-btn active" data-an-period="month" onclick="App.setAnalyticsPeriod('month')">Міс.</button>
+        <button type="button" class="an-period-btn" data-an-period="all" onclick="App.setAnalyticsPeriod('all')">Весь час</button>
       </div>
-      <div class="split-select-wrap progress-select-wrap">
-        <button type="button" class="split-select-trigger" id="progress-exercise-trigger">
-          <span class="split-select-value" id="progress-exercise-label">— Оберіть вправу —</span>
-          <svg class="split-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-        </button>
-        <div class="split-select-menu hidden" id="progress-exercise-menu"></div>
+      <div class="an-period-nav">
+        <button type="button" class="an-nav-arrow" id="an-prev-period" onclick="App.shiftAnalyticsPeriod(-1)" aria-label="Попередній період">‹</button>
+        <span class="an-period-label" id="an-period-label">—</span>
+        <button type="button" class="an-nav-arrow" id="an-next-period" onclick="App.shiftAnalyticsPeriod(1)" aria-label="Наступний період">›</button>
       </div>
-      <select class="hidden" id="progress-exercise-select">
-        <option value="">— Оберіть вправу —</option>
-      </select>
-      <div id="exercise-chart-container" class="hidden" style="margin-top:14px;">
-        <div class="metric-toggle">
-          <button class="metric-toggle-btn active" data-metric="weight" onclick="App.switchExerciseMetric('weight')">Макс. вага</button>
-          <button class="metric-toggle-btn" data-metric="rm" onclick="App.switchExerciseMetric('rm')">1RM</button>
-        </div>
-        <canvas id="exercise-chart"></canvas>
-      </div>
-      <div id="exercise-pr-section" class="mt-12"></div>
     </div>
 
-    <div id="bodyweight-section">
-    <div class="section-title">Вага тіла</div>
-    <div class="card">
-      <div class="form-row">
-        <div class="form-col">
-          <label id="body-weight-unit-label">Вага, кг</label>
-          <input type="number" class="input" id="body-weight-input" placeholder="70.5" step="0.1">
+    <!-- SUBTAB: OVERVIEW -->
+    <div class="an-tab-panel" id="an-tab-overview">
+      <div class="an-block-head">
+        <span class="an-block-title">Зведення</span>
+      </div>
+      <div class="an-summary-grid" id="an-summary-grid"></div>
+
+      <div class="an-block-head mt-16">
+        <span class="an-block-title">М'язові групи</span>
+        <span class="an-block-hint">по робочих підходах</span>
+      </div>
+      <div class="an-muscle-card">
+        <div class="an-muscle-bar" id="an-muscle-bar"></div>
+        <div class="an-muscle-legend" id="an-muscle-legend"></div>
+      </div>
+
+      <div class="an-block-head mt-16">
+        <span class="an-block-title">Головні вправи</span>
+        <span class="an-block-hint">натисни для деталей</span>
+      </div>
+      <div id="top-exercises" class="an-top-list"></div>
+    </div>
+
+    <!-- SUBTAB: CHARTS -->
+    <div class="an-tab-panel hidden" id="an-tab-charts">
+      <div class="chart-card">
+        <div class="chart-header">
+          <span class="chart-title">Приріст сили по базових</span>
+          <span class="an-badge-green">1RM за період</span>
         </div>
-        <div class="form-col">
-          <label>Дата</label>
-          <input type="date" class="input" id="body-weight-date">
+        <div id="an-strength-gain" class="an-gain-list"></div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <span class="chart-title">Кількість тренувань</span>
+          <span class="an-block-hint">останні 4 тижні</span>
         </div>
-        <div class="form-col" style="flex:0; display:flex; align-items:flex-end;">
-          <button class="btn btn-primary" id="btn-add-body-weight">+</button>
+        <div id="an-weekly-freq" class="an-freq-grid"></div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <span class="chart-title">Вправа</span>
+        </div>
+        <div class="split-select-wrap progress-select-wrap">
+          <button type="button" class="split-select-trigger" id="progress-exercise-trigger">
+            <span class="split-select-value" id="progress-exercise-label">— Оберіть вправу —</span>
+            <svg class="split-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="split-select-menu hidden" id="progress-exercise-menu"></div>
+        </div>
+        <select class="hidden" id="progress-exercise-select">
+          <option value="">— Оберіть вправу —</option>
+        </select>
+        <div id="exercise-chart-container" class="hidden" style="margin-top:14px;">
+          <div class="metric-toggle">
+            <button class="metric-toggle-btn active" data-metric="weight" onclick="App.switchExerciseMetric('weight')">Макс. вага</button>
+            <button class="metric-toggle-btn" data-metric="rm" onclick="App.switchExerciseMetric('rm')">1RM</button>
+          </div>
+          <canvas id="exercise-chart"></canvas>
+        </div>
+        <div id="exercise-pr-section" class="mt-12"></div>
+      </div>
+
+      <div id="bodyweight-section">
+        <div class="section-title">Вага тіла</div>
+        <div class="card">
+          <div class="form-row">
+            <div class="form-col">
+              <label id="body-weight-unit-label">Вага, кг</label>
+              <input type="number" class="input" id="body-weight-input" placeholder="70.5" step="0.1">
+            </div>
+            <div class="form-col">
+              <label>Дата</label>
+              <input type="date" class="input" id="body-weight-date">
+            </div>
+            <div class="form-col" style="flex:0; display:flex; align-items:flex-end;">
+              <button class="btn btn-primary" id="btn-add-body-weight">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="chart-card">
+          <canvas id="body-weight-chart"></canvas>
+          <div id="body-weight-hint" class="chart-empty-hint hidden"></div>
         </div>
       </div>
     </div>
-    <div class="chart-card">
-      <canvas id="body-weight-chart"></canvas>
-      <div id="body-weight-hint" class="chart-empty-hint hidden"></div>
-    </div>
+
+    <!-- SUBTAB: PRS -->
+    <div class="an-tab-panel hidden" id="an-tab-prs">
+      <div class="an-block-head">
+        <span class="an-block-title">Особисті рекорди (1RM)</span>
+        <span class="an-block-hint">натисни для деталей</span>
+      </div>
+      <div id="an-prs-list" class="an-prs-list"></div>
     </div>
   </div>
 
+  <!-- === EXERCISE DETAIL FULLSHEET (from Analytics) === -->
+  <div class="an-detail-overlay hidden" id="an-detail-overlay" role="dialog" aria-modal="true">
+    <div class="an-detail-sheet">
+      <div class="an-detail-header">
+        <button type="button" class="an-detail-back" onclick="App.closeAnalyticsDetail()">‹ Назад</button>
+        <div class="an-detail-title" id="an-detail-title">Вправа</div>
+        <span class="an-detail-spacer"></span>
+      </div>
+
+      <div class="an-detail-tabs">
+        <button type="button" class="an-detail-tab active" data-an-dtab="progress" onclick="App.switchAnalyticsDetailTab('progress')">Прогрес</button>
+        <button type="button" class="an-detail-tab" data-an-dtab="guide" onclick="App.switchAnalyticsDetailTab('guide')">Техніка</button>
+        <button type="button" class="an-detail-tab" data-an-dtab="records" onclick="App.switchAnalyticsDetailTab('records')">Рекорди</button>
+      </div>
+
+      <div class="an-detail-body">
+        <div id="an-dtab-progress">
+          <div class="an-dual-legend">
+            <span class="an-legend-dot-wrap"><span class="an-legend-dot" style="background:var(--accent-2)"></span>1RM (вага+повт)</span>
+            <span class="an-legend-dot-wrap"><span class="an-legend-dot" style="background:var(--accent)"></span>Робоча вага</span>
+          </div>
+          <div class="chart-card an-dual-card">
+            <div id="an-detail-chart"></div>
+          </div>
+          <div id="an-detail-sessions" class="an-sessions-list"></div>
+        </div>
+
+        <div id="an-dtab-guide" class="hidden">
+          <div id="an-detail-guide"></div>
+        </div>
+
+        <div id="an-dtab-records" class="hidden">
+          <div id="an-detail-records" class="an-records-grid"></div>
+          <div id="an-detail-forecast" class="mt-12"></div>
+        </div>
+      </div>
+    </div>
+  </div>
   <!-- === ARCHIVE PAGE === -->
   <div class="page" id="page-archive">
     <div class="page-title">Історія</div>

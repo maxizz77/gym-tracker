@@ -3109,99 +3109,563 @@ const App = {
     this.syncProgressExerciseLabel(select.value);
 
     this.renderBodyWeightChart();
-    this.renderTopExercises();
+    this.renderAnalytics();
     document.getElementById('body-weight-date').value = todayISO();
   },
 
-  // Most frequent exercises with current best and 30-day 1RM delta.
-  renderTopExercises() {
-    const container = document.getElementById('top-exercises');
-    if (!container) return;
+  // === ANALYTICS v2 STATE & HELPERS ===
+  analyticsTab: 'overview',
+  analyticsPeriod: 'month',
+  analyticsOffset: 0,
+  analyticsDetailName: null,
 
-    const workouts = DB.getWorkouts();
-    const emptyMsg = '<div class="chart-empty-hint">Після кількох тренувань тут з’являться головні вправи.</div>';
-    if (!workouts.length) {
-      container.innerHTML = emptyMsg;
-      return;
+  switchAnalyticsTab(tab) {
+    this.analyticsTab = tab;
+    document.querySelectorAll('.an-subtab').forEach(b => {
+      b.classList.toggle('active', b.dataset.anTab === tab);
+    });
+    ['overview', 'charts', 'prs'].forEach(t => {
+      const panel = document.getElementById('an-tab-' + t);
+      if (panel) panel.classList.toggle('hidden', t !== tab);
+    });
+    if (tab === 'charts') {
+      this.renderBodyWeightChart();
+      if (this.currentExerciseName) this.renderExerciseChart(this.currentExerciseName);
     }
+  },
 
+  setAnalyticsPeriod(period) {
+    this.analyticsPeriod = period;
+    this.analyticsOffset = 0;
+    document.querySelectorAll('.an-period-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.anPeriod === period);
+    });
+    this.renderAnalytics();
+  },
+
+  shiftAnalyticsPeriod(dir) {
+    if (this.analyticsPeriod === 'all') return;
+    const next = this.analyticsOffset + dir;
+    if (next > 0) return;
+    this.analyticsOffset = next;
+    this.renderAnalytics();
+  },
+
+  _anRange() {
+    const now = new Date();
     const DAY = 86400000;
-    const now = Date.now();
-    const cutoff30 = now - 30 * DAY;
-    const cutoff60 = now - 60 * DAY;
-    const pad = n => String(n).padStart(2, '0');
-    const toISO = t => {
-      const d = new Date(t);
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    };
-    const fmt = v => String(Math.round(v * 10) / 10).replace('.', ',');
+    const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const months = ['Січень', 'Лютий', 'Березень', 'Квітень', 'Травень', 'Червень', 'Липень', 'Серпень', 'Вересень', 'Жовтень', 'Листопад', 'Грудень'];
+    const shortM = ['січ.', 'лют.', 'бер.', 'квіт.', 'трав.', 'черв.', 'лип.', 'серп.', 'вер.', 'жовт.', 'лист.', 'груд.'];
 
-    const stats = new Map();
+    if (this.analyticsPeriod === 'all') {
+      return { start: 0, end: Infinity, prevStart: 0, prevEnd: 0, label: 'Весь час' };
+    }
+    if (this.analyticsPeriod === 'week') {
+      const today = startOfDay(now);
+      const dow = (today.getDay() + 6) % 7; // Mon = 0
+      const startD = new Date(today.getTime() - (dow - this.analyticsOffset * 7) * DAY);
+      const endD = new Date(startD.getTime() + 7 * DAY - 1);
+      const lastD = new Date(startD.getTime() + 6 * DAY);
+      const label = startD.getMonth() === lastD.getMonth()
+        ? `${startD.getDate()}–${lastD.getDate()} ${shortM[lastD.getMonth()]}`
+        : `${startD.getDate()} ${shortM[startD.getMonth()]}–${lastD.getDate()} ${shortM[lastD.getMonth()]}`;
+      return {
+        start: startD.getTime(),
+        end: endD.getTime(),
+        prevStart: startD.getTime() - 7 * DAY,
+        prevEnd: startD.getTime() - 1,
+        label,
+      };
+    }
+    // month
+    const target = new Date(now.getFullYear(), now.getMonth() + this.analyticsOffset, 1);
+    const startD = new Date(target.getFullYear(), target.getMonth(), 1);
+    const endD = new Date(target.getFullYear(), target.getMonth() + 1, 1);
+    const prevStartD = new Date(target.getFullYear(), target.getMonth() - 1, 1);
+    return {
+      start: startD.getTime(),
+      end: endD.getTime() - 1,
+      prevStart: prevStartD.getTime(),
+      prevEnd: startD.getTime() - 1,
+      label: `${months[target.getMonth()]} ${target.getFullYear()}`,
+    };
+  },
+
+  _parseDateMs(iso) {
+    if (!iso) return 0;
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(y, (m || 1) - 1, d || 1).getTime();
+  },
+
+  _lookupExercise(name) {
+    const all = DB.getExercises();
+    return all.find(e => e.name === name) || null;
+  },
+
+  _sparkSVG(values, color) {
+    if (!values || values.length < 2) return '';
+    const w = 82, h = 36, pad = 4;
+    const mn = Math.min(...values), mx = Math.max(...values);
+    const sp = mx - mn || 1;
+    const pts = values.map((v, i) => [
+      pad + (i / (values.length - 1)) * (w - pad * 2),
+      h - pad - ((v - mn) / sp) * (h - pad * 2),
+    ]);
+    const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+    const last = pts[pts.length - 1];
+    return `<svg viewBox="0 0 ${w} ${h}" class="an-spark" aria-hidden="true">
+      <path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.8" fill="${color}" />
+    </svg>`;
+  },
+
+  _dualChartSVG(rmArr, wtArr) {
+    if (!rmArr || rmArr.length < 2) {
+      return '<div class="chart-empty-hint" style="padding:20px 0;">Потрібно щонайменше 2 тренування для графіка.</div>';
+    }
+    const w = 340, h = 156, px = 14, py = 18;
+    const norm = arr => {
+      const mn = Math.min(...arr), mx = Math.max(...arr), sp = mx - mn || 1;
+      return arr.map((v, i) => [
+        px + (i / (arr.length - 1)) * (w - px * 2),
+        h - py - ((v - mn) / sp) * (h - py * 2),
+      ]);
+    };
+    const p1 = norm(rmArr);
+    const p2 = norm(wtArr);
+    const pathOf = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+    const grid = [0.25, 0.5, 0.75]
+      .map(t => `<line x1="${px}" x2="${w - px}" y1="${(py + t * (h - py * 2)).toFixed(1)}" y2="${(py + t * (h - py * 2)).toFixed(1)}" stroke="var(--border-strong)" stroke-dasharray="3 3"/>`)
+      .join('');
+    const dots = (pts, col) => pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.6" fill="${col}"/>`).join('');
+    return `<svg viewBox="0 0 ${w} ${h}" class="an-dual-svg">
+      ${grid}
+      <path d="${pathOf(p2)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+      <path d="${pathOf(p1)}" fill="none" stroke="var(--accent-2)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      ${dots(p2, 'var(--accent)')}
+      ${dots(p1, 'var(--accent-2)')}
+    </svg>`;
+  },
+
+  renderAnalytics() {
+    const labelEl = document.getElementById('an-period-label');
+    if (!labelEl) return;
+    const range = this._anRange();
+    labelEl.textContent = range.label;
+
+    const prevBtn = document.getElementById('an-prev-period');
+    const nextBtn = document.getElementById('an-next-period');
+    if (prevBtn) prevBtn.disabled = this.analyticsPeriod === 'all';
+    if (nextBtn) nextBtn.disabled = this.analyticsPeriod === 'all' || this.analyticsOffset >= 0;
+
+    const unit = DB.weightUnitLabel();
+    const workouts = [...DB.getWorkouts()].sort((a, b) => this._parseDateMs(a.date) - this._parseDateMs(b.date));
+    const inPeriod = workouts.filter(w => {
+      const t = this._parseDateMs(w.date);
+      return t >= range.start && t <= range.end;
+    });
+
+    // Running best 1RM before each workout to count PRs set in the selected period
+    const runningBest = new Map();
+    let prCount = 0;
+    const exStats = new Map();
+    const muscleSets = new Map();
+
     workouts.forEach(w => {
-      if (!w.exercises || !w.date) return;
-      const [y, m, d] = w.date.split('-').map(Number);
-      const t = new Date(y, m - 1, d).getTime();
-      const seen = new Set();
-      w.exercises.forEach(ex => {
+      const t = this._parseDateMs(w.date);
+      const isCur = t >= range.start && t <= range.end;
+      const isPrev = this.analyticsPeriod !== 'all' && t >= range.prevStart && t <= range.prevEnd;
+
+      (w.exercises || []).forEach(ex => {
         if (!ex.name) return;
-        if (!stats.has(ex.name)) {
-          stats.set(ex.name, { name: ex.name, apps: 0, recentBest: null, prevBest: null, everBest: null });
+        const dbEx = this._lookupExercise(ex.name);
+        const mg = ex.muscleGroup || (dbEx && dbEx.muscleGroup) || 'Інше';
+
+        if (!exStats.has(ex.name)) {
+          exStats.set(ex.name, {
+            name: ex.name,
+            muscleGroup: mg,
+            setsPeriod: 0,
+            setsAll: 0,
+            bestPeriod: null,
+            bestPrev: null,
+            everBest: null,
+            series: [],
+            appsPeriod: 0,
+            appsAll: 0,
+          });
         }
-        const st = stats.get(ex.name);
-        if (!seen.has(ex.name)) { st.apps++; seen.add(ex.name); }
+        const st = exStats.get(ex.name);
+        let sessionBestRM = 0, sessionBestSet = null, sessionDoneSets = 0;
+
         (ex.sets || []).forEach(s => {
-          if (s.warmup || !s.weight || !s.reps || !this.isSetDone(s)) return;
-          const rm = calc1RM(parseFloat(s.weight), parseInt(s.reps, 10));
-          const rec = { rm, weight: s.weight, reps: s.reps, t };
-          if (!st.everBest || rm > st.everBest.rm) st.everBest = rec;
-          if (t >= cutoff30 && (!st.recentBest || rm > st.recentBest.rm)) st.recentBest = rec;
-          if (t >= cutoff60 && t < cutoff30 && (!st.prevBest || rm > st.prevBest.rm)) st.prevBest = rec;
+          if (s.warmup || !this.isSetDone(s)) return;
+          const wt = parseFloat(s.weight) || 0;
+          const rp = parseInt(s.reps, 10) || 0;
+          if (!wt && !rp) return;
+          sessionDoneSets++;
+          st.setsAll++;
+          if (isCur) {
+            st.setsPeriod++;
+            muscleSets.set(mg, (muscleSets.get(mg) || 0) + 1);
+          }
+          if (wt > 0 && rp > 0) {
+            const rm = calc1RM(wt, rp);
+            if (rm > sessionBestRM) {
+              sessionBestRM = rm;
+              sessionBestSet = { rm, weight: wt, reps: rp, t };
+            }
+            const prevMax = runningBest.get(ex.name) || 0;
+            if (rm > prevMax) {
+              if (prevMax > 0 && isCur) prCount++;
+              runningBest.set(ex.name, rm);
+            }
+          }
         });
+
+        if (sessionDoneSets > 0) {
+          st.appsAll++;
+          if (isCur) st.appsPeriod++;
+        }
+        if (sessionBestSet) {
+          st.series.push(sessionBestSet);
+          if (!st.everBest || sessionBestSet.rm > st.everBest.rm) st.everBest = sessionBestSet;
+          if (isCur && (!st.bestPeriod || sessionBestSet.rm > st.bestPeriod.rm)) st.bestPeriod = sessionBestSet;
+          if (isPrev && (!st.bestPrev || sessionBestSet.rm > st.bestPrev.rm)) st.bestPrev = sessionBestSet;
+        }
       });
     });
 
-    const top = [...stats.values()]
-      .filter(s => s.apps >= 2 && s.everBest)
-      .sort((a, b) => b.apps - a.apps)
-      .slice(0, 5);
-    this._topExercises = top;
+    // Summary 2x3 (no volume!)
+    let totalDurSec = 0, totalSets = 0, totalReps = 0;
+    const uniqueEx = new Set();
+    inPeriod.forEach(w => {
+      if (w.startedAt && w.finishedAt) {
+        totalDurSec += Math.max(0, Math.floor((new Date(w.finishedAt) - new Date(w.startedAt)) / 1000));
+      }
+      (w.exercises || []).forEach(ex => {
+        if (ex.name) uniqueEx.add(ex.name);
+        (ex.sets || []).forEach(s => {
+          if (s.warmup || !this.isSetDone(s)) return;
+          totalSets++;
+          totalReps += parseInt(s.reps, 10) || 0;
+        });
+      });
+    });
+    const durHrs = Math.floor(totalDurSec / 3600);
+    const durMins = Math.floor((totalDurSec % 3600) / 60);
+    const durText = totalDurSec > 0 ? (durHrs > 0 ? `${durHrs}г ${durMins}хв` : `${durMins} хв`) : '—';
 
-    if (!top.length) {
-      container.innerHTML = emptyMsg;
-      return;
+    const sumGrid = document.getElementById('an-summary-grid');
+    if (sumGrid) {
+      const cells = [
+        { lbl: 'Тренування', val: inPeriod.length, cls: '' },
+        { lbl: 'Тривалість', val: durText, cls: '' },
+        { lbl: 'Вправи', val: uniqueEx.size, cls: '' },
+        { lbl: 'Підходи', val: totalSets, cls: '' },
+        { lbl: 'Повторення', val: totalReps, cls: '' },
+        { lbl: 'Рекорди', val: `${prCount} PR`, cls: prCount > 0 ? 'pr' : '' },
+      ];
+      sumGrid.innerHTML = cells.map(c =>
+        `<div class="an-stat-card"><div class="an-stat-label">${c.lbl}</div><div class="an-stat-val ${c.cls}">${c.val}</div></div>`
+      ).join('');
     }
 
-    container.innerHTML = top.map((s, i) => {
-      const cur = s.recentBest || s.everBest;
-      let deltaHtml;
-      if (s.recentBest && s.prevBest) {
-        const delta = Math.round((s.recentBest.rm - s.prevBest.rm) * 10) / 10;
-        if (delta > 0) deltaHtml = `<span class="top-ex-delta up">↑ +${this.fmtW(delta)} ${DB.weightUnitLabel()} 1RM за місяць</span>`;
-        else if (delta < 0) deltaHtml = `<span class="top-ex-delta down">↓ ${this.fmtW(delta)} ${DB.weightUnitLabel()} 1RM за місяць</span>`;
-        else deltaHtml = '<span class="top-ex-delta flat">без змін за місяць</span>';
-      } else if (s.recentBest) {
-        deltaHtml = '<span class="top-ex-delta flat">немає даних місяць тому</span>';
+    // Muscle groups stacked bar
+    const barEl = document.getElementById('an-muscle-bar');
+    const legEl = document.getElementById('an-muscle-legend');
+    const palette = ['#34c759', '#0a84ff', '#ff9f0a', '#bf5af2', '#ff453a', '#64d2ff', '#ffd60a'];
+    const mgArr = [...muscleSets.entries()].sort((a, b) => b[1] - a[1]);
+    const mgTotal = mgArr.reduce((acc, x) => acc + x[1], 0);
+    if (barEl && legEl) {
+      if (!mgTotal) {
+        barEl.innerHTML = '';
+        legEl.innerHTML = '<div class="chart-empty-hint" style="grid-column:1/-1;padding:6px 0;">Немає завершених підходів за обраний період.</div>';
       } else {
-        deltaHtml = `<span class="top-ex-delta flat">останній раз: ${formatDate(toISO(cur.t))}</span>`;
+        barEl.innerHTML = mgArr.map(([name, cnt], i) => {
+          const pct = (cnt / mgTotal) * 100;
+          return `<div class="an-muscle-seg" style="width:${pct.toFixed(1)}%;background:${palette[i % palette.length]}" title="${name}: ${Math.round(pct)}%"></div>`;
+        }).join('');
+        legEl.innerHTML = mgArr.map(([name, cnt], i) => {
+          const pct = Math.round((cnt / mgTotal) * 1000) / 10;
+          return `<div class="an-legend-item">
+            <span class="an-legend-name"><span class="an-legend-swatch" style="background:${palette[i % palette.length]}"></span>${name}</span>
+            <span class="an-legend-pct">${pct}%</span>
+          </div>`;
+        }).join('');
       }
-      return `<button type="button" class="top-ex-item" onclick="App.selectProgressExerciseByIndex(${i})">
-        <span class="top-ex-name">${s.name}</span>
-        <span class="top-ex-main">${this.fmtW(cur.weight)} ${DB.weightUnitLabel()} × ${cur.reps} · 1RM ${this.fmtW(cur.rm)} ${DB.weightUnitLabel()}</span>
-        ${deltaHtml}
-      </button>`;
-    }).join('');
+    }
+
+    // Compute deltas for every exercise
+    const withBest = [...exStats.values()].filter(s => s.everBest).map(s => {
+      let delta = null;
+      if (this.analyticsPeriod === 'all' && s.series.length >= 2) {
+        delta = Math.round((s.series[s.series.length - 1].rm - s.series[0].rm) * 10) / 10;
+      } else if (s.bestPeriod && s.bestPrev) {
+        delta = Math.round((s.bestPeriod.rm - s.bestPrev.rm) * 10) / 10;
+      } else if (s.series.length >= 2) {
+        const last = s.series[s.series.length - 1];
+        const prev = s.series[s.series.length - 2];
+        delta = Math.round((last.rm - prev.rm) * 10) / 10;
+      }
+      return { ...s, delta };
+    });
+
+    // Top Exercises (sparkline + sets + weight gain + max)
+    const topContainer = document.getElementById('top-exercises');
+    if (topContainer) {
+      const top = withBest
+        .sort((a, b) => (b.appsPeriod - a.appsPeriod) || (b.appsAll - a.appsAll))
+        .slice(0, 6);
+      this._topExercises = top;
+      if (!top.length) {
+        topContainer.innerHTML = '<div class="chart-empty-hint">Після кількох тренувань тут з’являться головні вправи.</div>';
+      } else {
+        topContainer.innerHTML = top.map((s, i) => {
+          const cur = s.bestPeriod || s.everBest;
+          const setsShown = this.analyticsPeriod === 'all' ? s.setsAll : (s.setsPeriod || s.setsAll);
+          let deltaText = '—', deltaCls = 'flat';
+          if (s.delta !== null && s.delta > 0) { deltaText = `+${this.fmtW(s.delta)} ${unit}`; deltaCls = 'up'; }
+          else if (s.delta !== null && s.delta < 0) { deltaText = `${this.fmtW(s.delta)} ${unit}`; deltaCls = 'down'; }
+          const sparkVals = s.series.slice(-10).map(p => p.rm);
+          return `<button type="button" class="an-ex-card" onclick="App.openAnalyticsDetailByIndex(${i})">
+            <div class="an-ex-main">
+              <div class="an-ex-name">${s.name}</div>
+              <div class="an-ex-metrics">
+                <div><div class="an-ex-metric-lbl">Сетів</div><div class="an-ex-metric-val">${setsShown}</div></div>
+                <div><div class="an-ex-metric-lbl">Приріст</div><div class="an-ex-metric-val ${deltaCls}">${deltaText}</div></div>
+                <div class="an-ex-max-pill"><div class="an-ex-metric-lbl">Макс</div><div class="an-ex-metric-val">${this.fmtW(cur.weight)} ${unit}</div></div>
+              </div>
+            </div>
+            ${this._sparkSVG(sparkVals, 'var(--accent-2)')}
+          </button>`;
+        }).join('');
+      }
+    }
+
+    // Strength Gain chart (Charts subtab)
+    const gainEl = document.getElementById('an-strength-gain');
+    if (gainEl) {
+      const gained = withBest.filter(s => s.delta !== null && s.delta !== 0)
+        .sort((a, b) => b.delta - a.delta)
+        .slice(0, 6);
+      if (!gained.length) {
+        gainEl.innerHTML = '<div class="chart-empty-hint">Ще недостатньо даних для порівняння приросту.</div>';
+      } else {
+        const mxAbs = Math.max(...gained.map(g => Math.abs(g.delta))) || 1;
+        gainEl.innerHTML = gained.map(g => {
+          const pct = Math.round((Math.abs(g.delta) / mxAbs) * 100);
+          const up = g.delta > 0;
+          return `<div>
+            <div class="an-gain-head">
+              <span class="an-gain-name">${g.name}</span>
+              <span class="an-gain-delta ${up ? 'up' : 'down'}">${up ? '+' : ''}${this.fmtW(g.delta)} ${unit}</span>
+            </div>
+            <div class="an-gain-track"><div class="an-gain-fill" style="width:${pct}%;background:${up ? 'var(--accent)' : 'var(--danger)'}"></div></div>
+          </div>`;
+        }).join('');
+      }
+    }
+
+    // Weekly Frequency (last 4 weeks)
+    const freqEl = document.getElementById('an-weekly-freq');
+    if (freqEl) {
+      const DAY = 86400000;
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const dow = (now.getDay() + 6) % 7;
+      const curMon = today - dow * DAY;
+      const counts = [3, 2, 1, 0].map(wBack => {
+        const ws = curMon - wBack * 7 * DAY;
+        const we = ws + 7 * DAY - 1;
+        const c = workouts.filter(w => {
+          const t = this._parseDateMs(w.date);
+          return t >= ws && t <= we;
+        }).length;
+        const lbl = wBack === 0 ? 'Цей тиж.' : `−${wBack} тиж.`;
+        return { c, lbl };
+      });
+      freqEl.innerHTML = counts.map(x =>
+        `<div class="an-freq-box"><div class="an-freq-num">${x.c}</div><div class="an-freq-lbl">${x.lbl}</div></div>`
+      ).join('');
+    }
+
+    // PRs list (Рекорди subtab)
+    const prsEl = document.getElementById('an-prs-list');
+    if (prsEl) {
+      const prs = [...withBest].sort((a, b) => b.everBest.rm - a.everBest.rm);
+      this._prExercises = prs;
+      if (!prs.length) {
+        prsEl.innerHTML = '<div class="chart-empty-hint">Особисті рекорди з’являться після перших тренувань.</div>';
+      } else {
+        prsEl.innerHTML = prs.map((s, i) => {
+          const d = s.delta;
+          const dHtml = d === null ? '' : (d > 0
+            ? `<div class="an-pr-delta up">+${this.fmtW(d)} ${unit}</div>`
+            : (d < 0 ? `<div class="an-pr-delta down">${this.fmtW(d)} ${unit}</div>` : '<div class="an-pr-delta flat">0</div>'));
+          return `<button type="button" class="an-pr-row" onclick="App.openAnalyticsDetail('${s.name.replace(/'/g, "\\'")}')">
+            <div class="an-pr-left">
+              <div class="an-pr-name">${s.name}</div>
+              <div class="an-pr-sub">Макс. підхід: ${this.fmtW(s.everBest.weight)} ${unit} × ${s.everBest.reps}</div>
+            </div>
+            <div class="an-pr-right">
+              <div class="an-pr-1rm">${this.fmtW(s.everBest.rm)} ${unit}</div>
+              ${dHtml}
+            </div>
+          </button>`;
+        }).join('');
+      }
+    }
+  },
+
+  renderTopExercises() {
+    this.renderAnalytics();
+  },
+
+  openAnalyticsDetailByIndex(idx) {
+    const item = this._topExercises && this._topExercises[idx];
+    if (!item) return;
+    this.openAnalyticsDetail(item.name);
+  },
+
+  openAnalyticsDetail(exerciseName) {
+    const overlay = document.getElementById('an-detail-overlay');
+    if (!overlay || !exerciseName) return;
+    this.analyticsDetailName = exerciseName;
+    document.getElementById('an-detail-title').textContent = exerciseName;
+    overlay.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    this.switchAnalyticsDetailTab('progress');
+    this.renderAnalyticsDetail(exerciseName);
+  },
+
+  closeAnalyticsDetail() {
+    const overlay = document.getElementById('an-detail-overlay');
+    if (overlay) overlay.classList.add('hidden');
+    document.body.style.overflow = '';
+  },
+
+  switchAnalyticsDetailTab(tab) {
+    document.querySelectorAll('.an-detail-tab').forEach(b => {
+      b.classList.toggle('active', b.dataset.anDtab === tab);
+    });
+    ['progress', 'guide', 'records'].forEach(t => {
+      const el = document.getElementById('an-dtab-' + t);
+      if (el) el.classList.toggle('hidden', t !== tab);
+    });
+  },
+
+  renderAnalyticsDetail(exerciseName) {
+    const unit = DB.weightUnitLabel();
+    const workouts = [...DB.getWorkouts()].sort((a, b) => this._parseDateMs(a.date) - this._parseDateMs(b.date));
+    const sessions = [];
+    const rmSeries = [], wtSeries = [];
+    let best1RM = 0, bestWeight = 0, bestSet = null, totalSets = 0;
+
+    workouts.forEach(w => {
+      const ex = (w.exercises || []).find(e => e.name === exerciseName);
+      if (!ex || !ex.sets) return;
+      const doneSets = ex.sets.filter(s => !s.warmup && this.isSetDone(s) && (parseFloat(s.weight) > 0 || parseInt(s.reps, 10) > 0));
+      if (!doneSets.length) return;
+      let sBestRM = 0, sBestW = 0;
+      const rows = doneSets.map((s, idx) => {
+        const wt = parseFloat(s.weight) || 0;
+        const rp = parseInt(s.reps, 10) || 0;
+        const rm = (wt && rp) ? calc1RM(wt, rp) : 0;
+        if (rm > sBestRM) sBestRM = rm;
+        if (wt > sBestW) sBestW = wt;
+        if (rm > best1RM) { best1RM = rm; bestSet = { wt, rp, rm }; }
+        if (wt > bestWeight) bestWeight = wt;
+        totalSets++;
+        return { num: idx + 1, wt, rp, rm };
+      });
+      rmSeries.push(sBestRM);
+      wtSeries.push(sBestW);
+      sessions.push({ date: w.date, ms: this._parseDateMs(w.date), bestRM: sBestRM, rows });
+    });
+
+    // Dual chart (1RM + Working weight)
+    const chartEl = document.getElementById('an-detail-chart');
+    if (chartEl) {
+      chartEl.innerHTML = this._dualChartSVG(rmSeries.slice(-14), wtSeries.slice(-14));
+    }
+
+    // Sessions history table (newest first)
+    const sesEl = document.getElementById('an-detail-sessions');
+    if (sesEl) {
+      const now = Date.now();
+      const rev = [...sessions].reverse().slice(0, 12);
+      sesEl.innerHTML = rev.map(ses => {
+        const days = Math.max(0, Math.floor((now - ses.ms) / 86400000));
+        const ago = days === 0 ? 'сьогодні' : `${days} д`;
+        return `<div class="an-session-card">
+          <div class="an-session-head">
+            <span>${formatDate(ses.date)}</span>
+            <span class="an-session-ago">${ago}</span>
+          </div>
+          <table class="an-set-table">
+            <thead><tr><th>СЕТ</th><th>${unit.toUpperCase()}</th><th>ПОВТ</th><th>1RM</th></tr></thead>
+            <tbody>
+              ${ses.rows.map(r => {
+                const isBest = r.rm > 0 && Math.abs(r.rm - ses.bestRM) < 0.01;
+                return `<tr>
+                  <td>${r.num}</td>
+                  <td>${this.fmtW(r.wt)}</td>
+                  <td>× ${r.rp}</td>
+                  <td class="${isBest ? 'best-rm' : ''}">${r.rm > 0 ? this.fmtW(r.rm) : '—'}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>`;
+      }).join('') || '<div class="chart-empty-hint">Немає завершених підходів для цієї вправи.</div>';
+    }
+
+    // Guide tab (live 2-layer WebGL animation + technique)
+    const guideEl = document.getElementById('an-detail-guide');
+    if (guideEl) {
+      const exObj = this._lookupExercise(exerciseName) || { name: exerciseName, muscleGroup: 'Груди' };
+      guideEl.innerHTML = `<div class="card">
+        <div class="guide-modal-anim">${ExerciseAnimation.render(exObj)}</div>
+        ${exObj.technique ? `<div class="ex-card-section"><div class="ex-card-section-title">Техніка</div><div class="ex-card-section-text">${exObj.technique}</div></div>` : ''}
+        ${exObj.synergists && exObj.synergists.length ? `<div class="ex-card-section"><div class="ex-card-section-title">Синергісти</div><div class="ex-card-section-text">${exObj.synergists.join(', ')}</div></div>` : ''}
+      </div>`;
+    }
+
+    // Records tab
+    const recEl = document.getElementById('an-detail-records');
+    if (recEl) {
+      const delta = rmSeries.length >= 2 ? Math.round((rmSeries[rmSeries.length - 1] - rmSeries[0]) * 10) / 10 : null;
+      const dTxt = delta === null ? '—' : `${delta > 0 ? '+' : ''}${this.fmtW(delta)} ${unit}`;
+      recEl.innerHTML = `
+        <div class="an-rec-card"><div class="an-rec-label">Найкращий 1RM</div><div class="an-rec-val gold">${best1RM ? this.fmtW(best1RM) + ' ' + unit : '—'}</div></div>
+        <div class="an-rec-card"><div class="an-rec-label">Макс. робоча вага</div><div class="an-rec-val">${bestWeight ? this.fmtW(bestWeight) + ' ' + unit : '—'}</div></div>
+        <div class="an-rec-card"><div class="an-rec-label">Загальний приріст</div><div class="an-rec-val ${delta > 0 ? 'green' : ''}">${dTxt}</div></div>
+        <div class="an-rec-card"><div class="an-rec-label">Робочих сетів</div><div class="an-rec-val">${totalSets}</div></div>
+      `;
+    }
+
+    const fcEl = document.getElementById('an-detail-forecast');
+    if (fcEl && sessions.length >= 2) {
+      const lastW = wtSeries[wtSeries.length - 1];
+      const prevW = wtSeries[wtSeries.length - 2];
+      const step = DB.getUnits() === 'lbs' ? 5 : 2.5;
+      let note = '';
+      if (lastW > prevW) note = `Ти ростеш. На наступному тренуванні спробуй ${this.fmtW(lastW + step)} ${unit}.`;
+      else if (lastW === prevW) note = `Вага стабільна. Якщо RIR ≤ 2 — піднімай до ${this.fmtW(lastW + step)} ${unit}.`;
+      else note = `Вага знизилась. Залишся на ${this.fmtW(lastW)} ${unit} і відпрацюй техніку.`;
+      fcEl.innerHTML = `<div class="forecast-card"><div class="forecast-label">Прогноз</div><div class="forecast-text">${note}</div></div>`;
+    } else if (fcEl) {
+      fcEl.innerHTML = '';
+    }
   },
 
   selectProgressExerciseByIndex(idx) {
     const item = this._topExercises && this._topExercises[idx];
     if (!item) return;
-    this.selectProgressExercise(item.name);
-    const chartCard = document.getElementById('exercise-chart-container');
-    if (chartCard && chartCard.parentElement) {
-      chartCard.parentElement.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    }
+    this.openAnalyticsDetail(item.name);
   },
-
   renderExerciseChart(exerciseName) {
     this.currentExerciseName = exerciseName;
     const container = document.getElementById('exercise-chart-container');
