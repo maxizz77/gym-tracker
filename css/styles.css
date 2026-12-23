@@ -4352,3 +4352,140 @@ body.dragging-active * {
 }
 .an-rec-val.gold { color: var(--warning); }
 .an-rec-val.green { color: var(--accent); }
+
+
+/* === ANALYTICS v2.1 (AVG DURATION, CLICKABLE MUSCLES, INTERACTIVE CHART) === */
+.an-stat-sub {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--accent);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.an-reset-link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+}
+
+.an-muscle-seg-btn {
+  border: none;
+  padding: 0;
+  height: 100%;
+  min-width: 4px;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+.an-muscle-seg-btn:active { opacity: 0.85; }
+
+.an-legend-btn {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 4px 6px;
+  width: 100%;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: opacity 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.an-legend-btn.selected {
+  border-color: var(--accent);
+  background: var(--surface-2);
+  font-weight: 700;
+}
+
+.an-det-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.an-pt-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.an-pt-left { min-width: 0; }
+.an-pt-right { text-align: right; flex-shrink: 0; }
+
+.an-pt-date {
+  font-size: 0.7rem;
+  color: var(--text-tertiary);
+}
+
+.an-pt-set {
+  font-size: 0.96rem;
+  font-weight: 800;
+  margin-top: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.an-pt-rm {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--warning);
+  margin-top: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.an-axis-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: var(--text-tertiary);
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.an-axis-delta {
+  font-weight: 700;
+  color: var(--accent);
+}
+.an-axis-delta.down { color: var(--danger); }
+
+.an-det-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.an-det-stat {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  min-width: 0;
+}
+
+.an-det-stat-lbl {
+  font-size: 0.68rem;
+  color: var(--text-secondary);
+}
+
+.an-det-stat-val {
+  font-size: 0.95rem;
+  font-weight: 800;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.an-det-stat-val.gold { color: var(--warning); }

@@ -3118,6 +3118,33 @@ const App = {
   analyticsPeriod: 'month',
   analyticsOffset: 0,
   analyticsDetailName: null,
+  analyticsMuscleFilter: null,
+  analyticsDetailPeriod: '3m',
+  analyticsDetailPointIdx: null,
+
+  toggleAnalyticsMuscle(mg) {
+    this.analyticsMuscleFilter = this.analyticsMuscleFilter === mg ? null : mg;
+    this.renderAnalytics();
+  },
+
+  resetAnalyticsMuscle() {
+    this.analyticsMuscleFilter = null;
+    this.renderAnalytics();
+  },
+
+  setAnalyticsDetailPeriod(p) {
+    this.analyticsDetailPeriod = p;
+    this.analyticsDetailPointIdx = null;
+    document.querySelectorAll('.an-dp-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.anDp === p);
+    });
+    if (this.analyticsDetailName) this.renderAnalyticsDetail(this.analyticsDetailName);
+  },
+
+  selectAnalyticsDetailPoint(idx) {
+    this.analyticsDetailPointIdx = idx;
+    if (this.analyticsDetailName) this.renderAnalyticsDetail(this.analyticsDetailName);
+  },
 
   switchAnalyticsTab(tab) {
     this.analyticsTab = tab;
@@ -3353,22 +3380,26 @@ const App = {
         });
       });
     });
+    let durCount = 0;
+    inPeriod.forEach(w => { if (w.startedAt && w.finishedAt) durCount++; });
     const durHrs = Math.floor(totalDurSec / 3600);
     const durMins = Math.floor((totalDurSec % 3600) / 60);
     const durText = totalDurSec > 0 ? (durHrs > 0 ? `${durHrs}г ${durMins}хв` : `${durMins} хв`) : '—';
+    const avgMin = durCount > 0 ? Math.round((totalDurSec / durCount) / 60) : 0;
+    const durSub = avgMin > 0 ? `~${avgMin} хв / тр.` : '';
 
     const sumGrid = document.getElementById('an-summary-grid');
     if (sumGrid) {
       const cells = [
-        { lbl: 'Тренування', val: inPeriod.length, cls: '' },
-        { lbl: 'Тривалість', val: durText, cls: '' },
-        { lbl: 'Вправи', val: uniqueEx.size, cls: '' },
-        { lbl: 'Підходи', val: totalSets, cls: '' },
-        { lbl: 'Повторення', val: totalReps, cls: '' },
-        { lbl: 'Рекорди', val: `${prCount} PR`, cls: prCount > 0 ? 'pr' : '' },
+        { lbl: 'Тренування', val: inPeriod.length, cls: '', sub: '' },
+        { lbl: 'Тривалість', val: durText, cls: '', sub: durSub },
+        { lbl: 'Вправи', val: uniqueEx.size, cls: '', sub: '' },
+        { lbl: 'Підходи', val: totalSets, cls: '', sub: '' },
+        { lbl: 'Повторення', val: totalReps, cls: '', sub: '' },
+        { lbl: 'Рекорди', val: `${prCount} PR`, cls: prCount > 0 ? 'pr' : '', sub: '' },
       ];
       sumGrid.innerHTML = cells.map(c =>
-        `<div class="an-stat-card"><div class="an-stat-label">${c.lbl}</div><div class="an-stat-val ${c.cls}">${c.val}</div></div>`
+        `<div class="an-stat-card"><div class="an-stat-label">${c.lbl}</div><div class="an-stat-val ${c.cls}">${c.val}</div>${c.sub ? `<div class="an-stat-sub">${c.sub}</div>` : ''}</div>`
       ).join('');
     }
 
@@ -3378,21 +3409,35 @@ const App = {
     const palette = ['#34c759', '#0a84ff', '#ff9f0a', '#bf5af2', '#ff453a', '#64d2ff', '#ffd60a'];
     const mgArr = [...muscleSets.entries()].sort((a, b) => b[1] - a[1]);
     const mgTotal = mgArr.reduce((acc, x) => acc + x[1], 0);
+    const activeMg = this.analyticsMuscleFilter && muscleSets.has(this.analyticsMuscleFilter)
+      ? this.analyticsMuscleFilter
+      : null;
+    if (this.analyticsMuscleFilter && !activeMg) this.analyticsMuscleFilter = null;
+
+    const resetBtn = document.getElementById('an-mg-reset');
+    const mgHint = document.getElementById('an-mg-hint');
+    if (resetBtn) resetBtn.classList.toggle('hidden', !activeMg);
+    if (mgHint) mgHint.classList.toggle('hidden', Boolean(activeMg));
+
     if (barEl && legEl) {
       if (!mgTotal) {
         barEl.innerHTML = '';
         legEl.innerHTML = '<div class="chart-empty-hint" style="grid-column:1/-1;padding:6px 0;">Немає завершених підходів за обраний період.</div>';
       } else {
+        const escQ = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         barEl.innerHTML = mgArr.map(([name, cnt], i) => {
           const pct = (cnt / mgTotal) * 100;
-          return `<div class="an-muscle-seg" style="width:${pct.toFixed(1)}%;background:${palette[i % palette.length]}" title="${name}: ${Math.round(pct)}%"></div>`;
+          const dim = activeMg && activeMg !== name;
+          return `<button type="button" class="an-muscle-seg-btn" onclick="App.toggleAnalyticsMuscle('${escQ(name)}')" style="width:${pct.toFixed(1)}%;background:${palette[i % palette.length]};opacity:${dim ? 0.22 : 1}" title="${name}: ${Math.round(pct)}% (${cnt} сетів)"></button>`;
         }).join('');
         legEl.innerHTML = mgArr.map(([name, cnt], i) => {
           const pct = Math.round((cnt / mgTotal) * 1000) / 10;
-          return `<div class="an-legend-item">
+          const sel = activeMg === name;
+          const dim = activeMg && !sel;
+          return `<button type="button" class="an-legend-item an-legend-btn ${sel ? 'selected' : ''}" onclick="App.toggleAnalyticsMuscle('${escQ(name)}')" style="opacity:${dim ? 0.45 : 1}">
             <span class="an-legend-name"><span class="an-legend-swatch" style="background:${palette[i % palette.length]}"></span>${name}</span>
             <span class="an-legend-pct">${pct}%</span>
-          </div>`;
+          </button>`;
         }).join('');
       }
     }
@@ -3412,12 +3457,18 @@ const App = {
       return { ...s, delta };
     });
 
-    // Top Exercises (sparkline + sets + weight gain + max)
+    // Top Exercises (sparkline + sets + weight gain + max), filtered by active muscle group
+    const topTitleEl = document.getElementById('an-top-title');
+    const topMetaEl = document.getElementById('an-top-meta');
+    if (topTitleEl) topTitleEl.textContent = activeMg ? `Вправи · ${activeMg}` : 'Головні вправи';
+    if (topMetaEl) topMetaEl.textContent = activeMg ? `${muscleSets.get(activeMg) || 0} робочих сетів` : 'натисни для деталей';
+
     const topContainer = document.getElementById('top-exercises');
     if (topContainer) {
-      const top = withBest
+      const pool = activeMg ? withBest.filter(s => s.muscleGroup === activeMg) : withBest;
+      const top = pool
         .sort((a, b) => (b.appsPeriod - a.appsPeriod) || (b.appsAll - a.appsAll))
-        .slice(0, 6);
+        .slice(0, activeMg ? 12 : 6);
       this._topExercises = top;
       if (!top.length) {
         topContainer.innerHTML = '<div class="chart-empty-hint">Після кількох тренувань тут з’являться головні вправи.</div>';
@@ -3536,6 +3587,10 @@ const App = {
     document.getElementById('an-detail-title').textContent = exerciseName;
     overlay.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
+    this.analyticsDetailPointIdx = null;
+    document.querySelectorAll('.an-dp-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.anDp === this.analyticsDetailPeriod);
+    });
     this.switchAnalyticsDetailTab('progress');
     this.renderAnalyticsDetail(exerciseName);
   },
@@ -3585,10 +3640,102 @@ const App = {
       sessions.push({ date: w.date, ms: this._parseDateMs(w.date), bestRM: sBestRM, rows });
     });
 
-    // Dual chart (1RM + Working weight)
+    // Filter sessions by detail period (1m / 3m / 1y / all)
+    const DAY_MS = 86400000;
+    const nowMs = Date.now();
+    let cutoffMs = 0;
+    if (this.analyticsDetailPeriod === '1m') cutoffMs = nowMs - 31 * DAY_MS;
+    else if (this.analyticsDetailPeriod === '3m') cutoffMs = nowMs - 92 * DAY_MS;
+    else if (this.analyticsDetailPeriod === '1y') cutoffMs = nowMs - 366 * DAY_MS;
+
+    let chartSessions = sessions.filter(s => s.ms >= cutoffMs && s.bestRM > 0);
+    if (chartSessions.length < 2 && sessions.length >= 2) {
+      chartSessions = sessions.filter(s => s.bestRM > 0);
+    }
+
     const chartEl = document.getElementById('an-detail-chart');
+    const ptDateEl = document.getElementById('an-pt-date');
+    const ptSetEl = document.getElementById('an-pt-set');
+    const ptRmEl = document.getElementById('an-pt-rm');
+    const axStartEl = document.getElementById('an-axis-start');
+    const axEndEl = document.getElementById('an-axis-end');
+    const axDeltaEl = document.getElementById('an-axis-delta');
+    const detStatsEl = document.getElementById('an-det-stats');
+
     if (chartEl) {
-      chartEl.innerHTML = this._dualChartSVG(rmSeries.slice(-14), wtSeries.slice(-14));
+      if (chartSessions.length < 2) {
+        chartEl.innerHTML = '<div class="chart-empty-hint" style="padding:20px 0;">Потрібно щонайменше 2 тренування для графіка.</div>';
+        if (ptDateEl) ptDateEl.textContent = 'Недостатньо даних';
+        if (ptSetEl) ptSetEl.textContent = '—';
+        if (ptRmEl) ptRmEl.textContent = '—';
+        if (axStartEl) axStartEl.textContent = '—';
+        if (axEndEl) axEndEl.textContent = '—';
+        if (axDeltaEl) axDeltaEl.textContent = '—';
+        if (detStatsEl) detStatsEl.innerHTML = '';
+      } else {
+        const ptsData = chartSessions.map(ses => {
+          let bestRow = ses.rows[0];
+          ses.rows.forEach(r => { if (r.rm > bestRow.rm) bestRow = r; });
+          return { date: ses.date, wt: bestRow.wt, rp: bestRow.rp, rm: bestRow.rm };
+        });
+        let selIdx = this.analyticsDetailPointIdx;
+        if (selIdx === null || selIdx < 0 || selIdx >= ptsData.length) selIdx = ptsData.length - 1;
+
+        const w = 340, h = 156, px = 16, py = 18;
+        const allV = ptsData.flatMap(d => [d.rm, d.wt]);
+        const mn = Math.min(...allV), mx = Math.max(...allV);
+        const sp = mx - mn || 1;
+        const xOf = i => px + (i / (ptsData.length - 1)) * (w - px * 2);
+        const yOf = v => h - py - ((v - mn) / sp) * (h - py * 2);
+        const rmPath = ptsData.map((d, i) => `${i ? 'L' : 'M'}${xOf(i).toFixed(1)},${yOf(d.rm).toFixed(1)}`).join(' ');
+        const wtPath = ptsData.map((d, i) => `${i ? 'L' : 'M'}${xOf(i).toFixed(1)},${yOf(d.wt).toFixed(1)}`).join(' ');
+        const selX = xOf(selIdx).toFixed(1);
+        const grid = [0.25, 0.5, 0.75]
+          .map(t => `<line x1="${px}" x2="${w - px}" y1="${(py + t * (h - py * 2)).toFixed(1)}" y2="${(py + t * (h - py * 2)).toFixed(1)}" stroke="var(--border-strong)" stroke-dasharray="3 3"/>`)
+          .join('');
+        const halfStep = (w - px * 2) / Math.max(2, (ptsData.length - 1) * 2);
+        const hits = ptsData.map((d, i) => {
+          const isSel = i === selIdx;
+          const cx = xOf(i).toFixed(1);
+          const rx = (xOf(i) - halfStep).toFixed(1);
+          const rw = (halfStep * 2).toFixed(1);
+          return `<g style="cursor:pointer" onclick="App.selectAnalyticsDetailPoint(${i})">
+            <rect x="${rx}" y="0" width="${rw}" height="${h}" fill="transparent"/>
+            <circle cx="${cx}" cy="${yOf(d.wt).toFixed(1)}" r="${isSel ? 4.8 : 2.8}" fill="var(--accent)" stroke="var(--surface)" stroke-width="${isSel ? 2 : 0}"/>
+            <circle cx="${cx}" cy="${yOf(d.rm).toFixed(1)}" r="${isSel ? 5.5 : 3}" fill="var(--accent-2)" stroke="var(--surface)" stroke-width="${isSel ? 2 : 0}"/>
+          </g>`;
+        }).join('');
+
+        chartEl.innerHTML = `<svg viewBox="0 0 ${w} ${h}" class="an-dual-svg">
+          ${grid}
+          <line x1="${selX}" x2="${selX}" y1="6" y2="${h - 6}" stroke="var(--text-tertiary)" stroke-width="1" stroke-dasharray="3 3"/>
+          <path d="${wtPath}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="${rmPath}" fill="none" stroke="var(--accent-2)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          ${hits}
+        </svg>`;
+
+        const cur = ptsData[selIdx];
+        if (ptDateEl) ptDateEl.textContent = `${formatDate(cur.date)} · обране тренування`;
+        if (ptSetEl) ptSetEl.textContent = `${this.fmtW(cur.wt)} ${unit} × ${cur.rp} повт.`;
+        if (ptRmEl) ptRmEl.textContent = `${this.fmtW(cur.rm)} ${unit}`;
+
+        const startRM = ptsData[0].rm;
+        const peakRM = Math.max(...ptsData.map(d => d.rm));
+        const diffRM = Math.round((ptsData[ptsData.length - 1].rm - startRM) * 10) / 10;
+        if (axStartEl) axStartEl.textContent = formatDate(ptsData[0].date);
+        if (axEndEl) axEndEl.textContent = formatDate(ptsData[ptsData.length - 1].date);
+        if (axDeltaEl) {
+          axDeltaEl.textContent = `${diffRM > 0 ? '+' : ''}${this.fmtW(diffRM)} ${unit} 1RM`;
+          axDeltaEl.classList.toggle('down', diffRM < 0);
+        }
+        if (detStatsEl) {
+          detStatsEl.innerHTML = `
+            <div class="an-det-stat"><div class="an-det-stat-lbl">Старт 1RM</div><div class="an-det-stat-val">${this.fmtW(startRM)} ${unit}</div></div>
+            <div class="an-det-stat"><div class="an-det-stat-lbl">Пік 1RM</div><div class="an-det-stat-val gold">${this.fmtW(peakRM)} ${unit}</div></div>
+            <div class="an-det-stat"><div class="an-det-stat-lbl">Тренувань</div><div class="an-det-stat-val">${ptsData.length}</div></div>
+          `;
+        }
+      }
     }
 
     // Sessions history table (newest first)

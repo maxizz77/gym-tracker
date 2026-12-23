@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Спортзал</title>
-  <link rel="stylesheet" href="css/styles.css?v=93">
+  <link rel="stylesheet" href="css/styles.css?v=94">
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -108,7 +108,8 @@
 
       <div class="an-block-head mt-16">
         <span class="an-block-title">М'язові групи</span>
-        <span class="an-block-hint">по робочих підходах</span>
+        <button type="button" class="an-reset-link hidden" id="an-mg-reset" onclick="App.resetAnalyticsMuscle()">Скинути фільтр ✕</button>
+        <span class="an-block-hint" id="an-mg-hint">натисни для фільтру</span>
       </div>
       <div class="an-muscle-card">
         <div class="an-muscle-bar" id="an-muscle-bar"></div>
@@ -116,8 +117,8 @@
       </div>
 
       <div class="an-block-head mt-16">
-        <span class="an-block-title">Головні вправи</span>
-        <span class="an-block-hint">натисни для деталей</span>
+        <span class="an-block-title" id="an-top-title">Головні вправи</span>
+        <span class="an-block-hint" id="an-top-meta">натисни для деталей</span>
       </div>
       <div id="top-exercises" class="an-top-list"></div>
     </div>
@@ -215,13 +216,41 @@
 
       <div class="an-detail-body">
         <div id="an-dtab-progress">
-          <div class="an-dual-legend">
-            <span class="an-legend-dot-wrap"><span class="an-legend-dot" style="background:var(--accent-2)"></span>1RM (вага+повт)</span>
-            <span class="an-legend-dot-wrap"><span class="an-legend-dot" style="background:var(--accent)"></span>Робоча вага</span>
+          <div class="an-det-controls">
+            <div class="an-period-pills" id="an-det-periods">
+              <button type="button" class="an-period-btn an-dp-btn" data-an-dp="1m" onclick="App.setAnalyticsDetailPeriod('1m')">Міс.</button>
+              <button type="button" class="an-period-btn an-dp-btn active" data-an-dp="3m" onclick="App.setAnalyticsDetailPeriod('3m')">3 міс.</button>
+              <button type="button" class="an-period-btn an-dp-btn" data-an-dp="1y" onclick="App.setAnalyticsDetailPeriod('1y')">Рік</button>
+              <button type="button" class="an-period-btn an-dp-btn" data-an-dp="all" onclick="App.setAnalyticsDetailPeriod('all')">Усі</button>
+            </div>
+            <div class="an-dual-legend" style="margin:0;">
+              <span class="an-legend-dot-wrap"><span class="an-legend-dot" style="background:var(--accent-2)"></span>1RM</span>
+              <span class="an-legend-dot-wrap"><span class="an-legend-dot" style="background:var(--accent)"></span>Робоча</span>
+            </div>
           </div>
+
+          <div class="an-pt-readout" id="an-pt-readout">
+            <div class="an-pt-left">
+              <div class="an-pt-date" id="an-pt-date">Натисни на точку на графіку</div>
+              <div class="an-pt-set" id="an-pt-set">—</div>
+            </div>
+            <div class="an-pt-right">
+              <div class="an-pt-date">1RM</div>
+              <div class="an-pt-rm" id="an-pt-rm">—</div>
+            </div>
+          </div>
+
           <div class="chart-card an-dual-card">
             <div id="an-detail-chart"></div>
+            <div class="an-axis-row" id="an-axis-row">
+              <span id="an-axis-start">—</span>
+              <span class="an-axis-delta" id="an-axis-delta">—</span>
+              <span id="an-axis-end">—</span>
+            </div>
           </div>
+
+          <div class="an-det-stats" id="an-det-stats"></div>
+
           <div id="an-detail-sessions" class="an-sessions-list"></div>
         </div>
 
