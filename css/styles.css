@@ -4540,27 +4540,6 @@ body.dragging-active * {
   white-space: nowrap;
 }
 
-.exercise-entry {
-  position: relative;
-  overflow: hidden;
-}
-
-.ex-card-prog {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: var(--surface-2);
-  pointer-events: none;
-}
-
-.ex-card-prog-fill {
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.25s ease;
-}
-
 .set-num-compact,
 .stepper-input-compact {
   font-variant-numeric: tabular-nums;

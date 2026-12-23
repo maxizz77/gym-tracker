@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gym-tracker-v97';
+const CACHE_NAME = 'gym-tracker-v98';
 const ASSETS = [
   './',
   './index.html',

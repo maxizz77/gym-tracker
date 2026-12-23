@@ -1206,12 +1206,8 @@ const App = {
       : '';
 
     const setsLabel = this.setsLabelFor(ex);
-    const workSets = Array.isArray(ex.sets) ? ex.sets.filter(s => s && !s.warmup) : [];
-    const doneWorkSets = workSets.filter(s => this.isSetDone(s)).length;
-    const exPct = workSets.length > 0 ? Math.round((doneWorkSets / workSets.length) * 100) : (ex.completed ? 100 : 0);
 
     div.innerHTML = `
-      <div class="ex-card-prog"><div class="ex-card-prog-fill" id="ex-prog-${ex.id}" style="width:${exPct}%"></div></div>
       <div class="exercise-entry-header">
         <span class="drag-handle" title="Утримуйте, щоб перемістити">⠿</span>
         <button class="exercise-toggle-btn ${ex.completed ? 'checked' : ''}" onclick="App.toggleExerciseComplete(${exIndex})" title="Готово">
@@ -1850,14 +1846,7 @@ const App = {
     let done = 0;
     list.forEach(ex => {
       if (!ex) return;
-      const workSets = Array.isArray(ex.sets) ? ex.sets.filter(s => s && !s.warmup) : [];
-      const doneWork = workSets.filter(s => this.isSetDone(s)).length;
-      if (ex.completed || doneWork > 0) done++;
-      const bar = document.getElementById(`ex-prog-${ex.id}`);
-      if (bar) {
-        const exPct = workSets.length > 0 ? Math.round((doneWork / workSets.length) * 100) : (ex.completed ? 100 : 0);
-        bar.style.width = exPct + '%';
-      }
+      if (ex.completed || (Array.isArray(ex.sets) && ex.sets.some(s => !s.warmup && this.isSetDone(s)))) done++;
     });
     const pct = total > 0 ? (done / total) * 100 : 0;
     document.getElementById('progress-fill').style.width = pct + '%';
